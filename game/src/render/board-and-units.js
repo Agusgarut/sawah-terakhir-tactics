@@ -33,7 +33,7 @@ export const SANS = '"Plus Jakarta Sans", "Inter", system-ui, "Liberation Sans",
 export const SERIF = '"Cinzel", "Playfair Display", Georgia, "Liberation Serif", "DejaVu Serif", serif';
 export function displayShadow(ctx, on = true) {
   ctx.shadowColor = on ? 'rgba(18,22,12,0.55)' : 'transparent';
-  ctx.shadowBlur = on ? 6 : 0; ctx.shadowOffsetY = on ? 2 : 0; ctx.shadowOffsetX = 0;
+  ctx.shadowBlur = on ? 8 : 0; ctx.shadowOffsetY = on ? 3 : 0; ctx.shadowOffsetX = 0;
 }
 export function tabular(ctx) { try { ctx.fontVariantNumeric = 'tabular-nums'; } catch {} }
 
@@ -84,7 +84,7 @@ export function drawBoard(ctx, state) {
       const f = forecast(state, state.selected, state.forecastTarget);
       drawStrikeFx(ctx, c.px, c.py, f);
       // Damage burst: starburst plate + big number.
-      ctx.save(); ctx.translate(c.px + 40, c.py - 72); ctx.rotate(-.08);
+      ctx.save(); ctx.translate(c.px + 56, c.py - 90); ctx.rotate(-.08);
       ctx.fillStyle = 'rgba(176,48,36,.94)';
       ctx.beginPath();
       for (let i = 0; i < 16; i++) {
@@ -102,8 +102,8 @@ export function drawBoard(ctx, state) {
       ctx.font = `italic 700 13px ${SERIF}`; ctx.textAlign = 'center';
       const hitLabel = f.lethal ? t('lethalSmall') : t('hitPct',{n:f.hit});
       ctx.strokeStyle = 'rgba(40,16,8,.92)'; ctx.lineWidth = 4;
-      ctx.strokeText(hitLabel, c.px + 40, c.py - 34);
-      ctx.fillStyle = '#fff3d0'; ctx.fillText(hitLabel, c.px + 40, c.py - 34);
+      ctx.strokeText(hitLabel, c.px + 56, c.py - 48);
+      ctx.fillStyle = '#fff3d0'; ctx.fillText(hitLabel, c.px + 56, c.py - 48);
       // Flank / height chips in a row below the HP bar, clear of the
       // sprite itself.
       const chips = [];
@@ -111,16 +111,19 @@ export function drawBoard(ctx, state) {
       if (f.heightDiff > 0) chips.push([`▲ +${f.heightDiff}`, '#1e6a9e']);
       if (f.heightDiff < 0) chips.push([`▼ ${f.heightDiff}`, '#b03024']);
       if (f.cover) chips.push(['🛡 −' + f.cover, '#6a5138']);
-      ctx.font = `700 11.5px ${SANS}`; tabular(ctx);
-      let chipX = c.px - chips.reduce((w2, [label]) => w2 + ctx.measureText(label).width + 22, 0) / 2;
+      ctx.font = `700 12px ${SANS}`; tabular(ctx);
+      // Vertical stack beside the target tile: never over HP bar/face.
+      let chipY = c.py - 8;
       for (const [label, color] of chips) {
-        const cw = ctx.measureText(label).width + 16;
+        const cw = ctx.measureText(label).width + 18;
+        const chipX = Math.max(42, c.px - 52 - cw);
+        ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=5; ctx.shadowOffsetY=2;
         ctx.fillStyle = color;
-        ctx.beginPath(); ctx.roundRect(chipX, c.py + 46, cw, 19, 9); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,243,208,.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(chipX, chipY, cw, 21, 10); ctx.fill(); ctx.restore();
+        ctx.strokeStyle = 'rgba(255,243,208,.95)'; ctx.lineWidth = 1.4; ctx.stroke();
         ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
-        ctx.fillText(label, chipX + cw / 2, c.py + 59.5);
-        chipX += cw + 6;
+        ctx.fillText(label, chipX + cw / 2, chipY + 15);
+        chipY += 26;
       }
       ctx.textAlign = 'left';
     }
@@ -239,14 +242,17 @@ function drawTile(ctx, state, x, y, danger, reach) {
     }
   }
 
-  const lip = ctx.createLinearGradient(px, py + 62, px, py + 72);
-  lip.addColorStop(0, '#8a6a3c'); lip.addColorStop(.35, '#6e522c'); lip.addColorStop(1, '#4a371e');
-  ctx.fillStyle = lip; ctx.fillRect(px, py + 63, 72, 9);
-  ctx.fillStyle = 'rgba(255,230,170,.35)'; ctx.fillRect(px, py + 63, 72, 2);
+  // Terrace cliff face: tall earth strata so each shelf visibly steps down.
+  const lip = ctx.createLinearGradient(px, py + 59, px, py + 72);
+  lip.addColorStop(0, '#a87e48'); lip.addColorStop(.28, '#7a5a34'); lip.addColorStop(.62, '#543e22'); lip.addColorStop(1, '#33240f');
+  ctx.fillStyle = lip; ctx.fillRect(px, py + 60, 72, 12);
+  ctx.fillStyle = 'rgba(255,238,180,.75)'; ctx.fillRect(px, py + 60, 72, 2.4);
+  ctx.fillStyle = 'rgba(40,26,12,.55)'; ctx.fillRect(px, py + 64, 72, 2);
+  ctx.fillStyle = 'rgba(255,220,160,.28)'; ctx.fillRect(px, py + 65, 72, 1.6);
   for (let i = 0; i < 4; i++) {
     const sx = px + 8 + hash(x, y, 30 + i) * 56;
     ctx.fillStyle = 'rgba(60,44,26,.8)';
-    ctx.beginPath(); ctx.ellipse(sx, py + 68, 3.4, 2.2, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sx, py + 68, 3.8, 2.5, 0, 0, 7); ctx.fill();
   }
 
   if (tile.kind === 'sluice') {
@@ -254,10 +260,10 @@ function drawTile(ctx, state, x, y, danger, reach) {
     ctx.font = `700 10px ${SANS}`;
     const lw = Math.min(68, ctx.measureText(label).width + 14);
     ctx.fillStyle = 'rgba(16,30,18,.92)';
-    ctx.beginPath(); ctx.roundRect(px + 36 - lw / 2, py + 54, lw, 15, 4); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(px + 36 - lw / 2, py + 50, lw, 15, 4); ctx.fill();
     ctx.strokeStyle = 'rgba(201,162,77,.85)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#ffe9a8'; ctx.textAlign = 'center';
-    ctx.fillText(label, px + 36, py + 65);
+    ctx.fillText(label, px + 36, py + 61);
   }
 
   if (danger.has(x + ',' + y) && state.phase === 'player') {
@@ -304,10 +310,13 @@ function drawTile(ctx, state, x, y, danger, reach) {
   // Verticals stay faint; the horizontal terrace edge carries the 3D
   // step: thick dark bund border, warm highlight above it, cliff
   // shadow cast onto the shelf below.
-  ctx.strokeStyle = 'rgba(18,38,20,.16)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(18,38,20,.07)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(px + .5, py); ctx.lineTo(px + .5, py + 72); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,238,180,.5)'; ctx.fillRect(px, py + 66.5, 72, 2);
-  ctx.fillStyle = 'rgba(28,20,10,.92)'; ctx.fillRect(px, py + 69.5, 72, 2.5);
+  ctx.fillStyle = 'rgba(255,242,190,.85)'; ctx.fillRect(px, py + 59.4, 72, 2.6);
+  ctx.fillStyle = 'rgba(16,10,4,.96)'; ctx.fillRect(px, py + 67.5, 72, 4.5);
+  const cliffShade = ctx.createLinearGradient(px, py + 72, px, py + 84);
+  cliffShade.addColorStop(0,'rgba(8,18,8,.42)'); cliffShade.addColorStop(1,'rgba(8,18,8,0)');
+  ctx.fillStyle = cliffShade; ctx.fillRect(px, py + 72, 72, 12);
 }
 
 // Per-tile micro detail, seeded by position so no two paddies repeat:
@@ -386,7 +395,7 @@ function drawMud(ctx, x, y, px, py) {
   ctx.beginPath(); ctx.ellipse(px + 28, py + 34, 12, 4.5, -.2, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(255,240,200,.9)';
   ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText(t('mud'), px + 36, py + 60);
+  ctx.fillText(t('mud'), px + 36, py + 57);
 }
 
 function drawBund(ctx, x, y, px, py) {
@@ -415,7 +424,7 @@ function drawBund(ctx, x, y, px, py) {
   }
   ctx.fillStyle = 'rgba(255,240,200,.92)';
   ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText(t('cover'), px + 36, py + 58);
+  ctx.fillText(t('cover'), px + 36, py + 57);
 }
 
 function drawScarecrow(ctx, cx, cy) {
@@ -547,10 +556,10 @@ function drawIntents(ctx, state) {
       ctx.beginPath(); ctx.moveTo(b.px, b.py - 14); ctx.lineTo(t.px, t.py - 26); ctx.stroke();
       const dmg = Math.max(1, enemy.atk - plan.target.def);
       ctx.fillStyle = '#c22e22';
-      ctx.beginPath(); ctx.roundRect(t.px + 8, t.py - 52, 34, 19, 6); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(t.px - 68, t.py - 30, 36, 20, 6); ctx.fill();
       ctx.strokeStyle = '#ffd2cc'; ctx.lineWidth = 1.4; ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'center';
-      ctx.fillText('−' + dmg, t.px + 25, t.py - 38.5);
+      ctx.fillText('−' + dmg, t.px - 50, t.py - 16);
     }
   }
 }

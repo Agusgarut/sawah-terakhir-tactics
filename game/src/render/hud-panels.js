@@ -55,8 +55,8 @@ function panel(ctx, x, y, w, h, title, opts = {}) {
     if (opts.display) {
       // Unit / mission names: display serif 700, embossed.
       ctx.fillStyle = 'rgba(255,252,240,.9)';
-      ctx.font = `700 20px ${SERIF}`;
-      try { ctx.letterSpacing = '0.4px'; } catch {}
+      ctx.font = `700 23px ${SERIF}`;
+      try { ctx.letterSpacing = '0.46px'; } catch {}
       ctx.fillText(title, x + 14, y + 25.5);
       displayShadow(ctx);
       ctx.fillStyle = '#4a2e14';
@@ -66,8 +66,8 @@ function panel(ctx, x, y, w, h, title, opts = {}) {
     } else {
       // Panel title: uppercase, letter-spacing .1em, warm gold.
       ctx.fillStyle = '#8a5a1e';
-      ctx.font = `700 12.5px ${SANS}`;
-      try { ctx.letterSpacing = '1.25px'; } catch {}
+      ctx.font = `700 13.5px ${SANS}`;
+      try { ctx.letterSpacing = '1.35px'; } catch {}
       ctx.fillText(title.toUpperCase(), x + 14, y + 24);
       try { ctx.letterSpacing = '0px'; } catch {}
     }
@@ -82,9 +82,9 @@ function chip(ctx, x, y, w, label, value, color = INK) {
   ctx.fillStyle = 'rgba(255,252,240,.9)';
   ctx.beginPath(); ctx.roundRect(x, y, w, 34, 6); ctx.fill();
   ctx.strokeStyle = 'rgba(122,90,52,.55)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = MUTED; ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
+  ctx.fillStyle = MUTED; ctx.font = `700 10px ${SANS}`; ctx.textAlign = 'center';
   ctx.fillText(spaced(label), x + w / 2, y + 13);
-  ctx.fillStyle = color; ctx.font = `700 16px ${SANS}`; tabular(ctx);
+  ctx.fillStyle = color; ctx.font = `700 17px ${SANS}`; tabular(ctx);
   ctx.fillText(String(value), x + w / 2, y + 29);
   ctx.textAlign = 'left';
 }
@@ -117,16 +117,16 @@ function drawTitleBar(ctx, state) {
   }
   ctx.restore();
   ctx.textAlign = 'left';
-  ctx.fillStyle = CREAM; ctx.font = `700 33px ${SERIF}`;
+  ctx.fillStyle = CREAM; ctx.font = `700 36px ${SERIF}`;
   try { ctx.letterSpacing = '0.66px'; } catch {}
-  displayShadow(ctx); ctx.fillText('SAWAH TERAKHIR', 76, 43); displayShadow(ctx, false);
+  displayShadow(ctx); ctx.strokeStyle='rgba(28,18,6,.9)'; ctx.lineWidth=4; ctx.strokeText('SAWAH TERAKHIR',76,43); ctx.fillText('SAWAH TERAKHIR', 76, 43); displayShadow(ctx, false);
   try { ctx.letterSpacing = '0px'; } catch {}
   ctx.font = `italic 15.5px ${SERIF}`; ctx.fillStyle = '#b9d3a6';
   ctx.fillText(t('tagline'), 78, 68);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = CREAM; ctx.font = `700 20px ${SERIF}`;
-  ctx.fillText(t('mission',{id:state.mission.id,name:missionName(state.mission)}), 1246, 34);
+  ctx.fillStyle = CREAM; ctx.font = `700 22px ${SERIF}`;
+  displayShadow(ctx); ctx.fillText(t('mission',{id:state.mission.id,name:missionName(state.mission)}), 1246, 34); displayShadow(ctx,false);
   const next = state.diff.floodEvery - state.floodClock;
   ctx.font = `700 15.5px ${SANS}`; tabular(ctx); ctx.fillStyle = '#8fd0ff';
   ctx.fillText(t('roundLine',{round:state.round,level:state.floodLevel,next,plural:next>1?'S':'',diff:diffName(state.difficulty).toUpperCase()}), 1246, 60);
@@ -211,7 +211,7 @@ function drawSidePanel(ctx, state) {
     ctx.fillStyle = hg;
     if (frac > 0) { ctx.beginPath(); ctx.roundRect(x + 93, 347, 194 * frac, 10, 4); ctx.fill(); }
     ctx.fillStyle = MUTED; ctx.font = `italic 12px ${SERIF}`;
-    wrap(ctx, CLASSES[sel.cls] ? classBlurb(sel.cls, CLASSES[sel.cls]) : '', x + 92, 371, w - 106, 13.5, 1);
+    wrap(ctx, CLASSES[sel.cls] ? classBlurb(sel.cls, CLASSES[sel.cls]) : '', x + 92, 370, w - 106, 12.5, 2);
     // Stat chips.
     const chips = [[t('move'), sel.move], [t('range'), sel.range], [t('atk'), sel.atk], [t('def'), sel.def], [t('spd'), sel.spd]];
     chips.forEach(([label, value], i) => chip(ctx, x + 14 + i * 58.6, 388, 53, label, value));
@@ -399,9 +399,9 @@ function drawCampaign(ctx, state) {
   ctx.restore();
   ctx.fillStyle = 'rgba(20,26,30,.62)'; ctx.fillRect(0, 84, 1280, 716);
   ctx.textAlign = 'center';
-  ctx.fillStyle = CREAM; ctx.font = `700 42px ${SERIF}`;
+  ctx.fillStyle = CREAM; ctx.font = `700 47px ${SERIF}`;
   try { ctx.letterSpacing = '0.84px'; } catch {}
-  displayShadow(ctx); ctx.fillText(t('campaignTitle'), 640, 142); displayShadow(ctx, false);
+  displayShadow(ctx); ctx.strokeStyle='rgba(28,18,6,.92)'; ctx.lineWidth=6; ctx.strokeText(t('campaignTitle'),640,142); ctx.fillText(t('campaignTitle'), 640, 142); displayShadow(ctx, false);
   try { ctx.letterSpacing = '0px'; } catch {}
   ctx.fillStyle = '#e8dcc0'; ctx.font = `italic 17px ${SERIF}`;
   ctx.fillText(t('campaignSub'), 640, 172);
@@ -410,19 +410,40 @@ function drawCampaign(ctx, state) {
   ctx.fillStyle = GOLD;
   ctx.beginPath(); ctx.arc(640, 188, 4.4, 0, 7); ctx.fill();
 
+  const ACCENTS = [
+    ['#3f7a34','#dcebc8','weave'], ['#1e6a9e','#d2e9f5','waves'], ['#b8860b','#f7e7b8','dots'],
+    ['#8a4a2a','#f0dcc8','diagonal'], ['#4a4a6e','#dcdcf0','feathers'], ['#a01812','#3a0f0c','boss']];
   MISSIONS.forEach((m, i) => {
+    const [accent, tint, pattern] = ACCENTS[i];
     const cx = 56 + (i % 3) * 404, cy = 212 + Math.floor(i / 3) * 252, cw = 364, ch = 228;
     // Carved wood frame behind the cream card.
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
     const wg2 = ctx.createLinearGradient(cx, cy, cx, cy + ch);
-    wg2.addColorStop(0, '#7a5a34'); wg2.addColorStop(.5, '#5e4426'); wg2.addColorStop(1, '#453118');
+    if (m.boss) { wg2.addColorStop(0,'#7e1a12'); wg2.addColorStop(.5,'#4e0f0a'); wg2.addColorStop(1,'#2c0806'); }
+    else { wg2.addColorStop(0, accent); wg2.addColorStop(.5, '#5e4426'); wg2.addColorStop(1, '#453118'); }
     ctx.fillStyle = wg2;
     ctx.beginPath(); ctx.roundRect(cx - 5, cy - 5, cw + 10, ch + 10, 13); ctx.fill();
     ctx.restore();
     ctx.strokeStyle = 'rgba(255,220,150,.35)'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.roundRect(cx - 5, cy - 5, cw + 10, ch + 10, 13); ctx.stroke();
     panel(ctx, cx, cy, cw, ch, t('missionN',{id:m.id}) + (m.boss ? t('bossFinale') : ''));
+    // Per-mission identity: tint wash, accent stripe, distinct pattern.
+    ctx.save(); ctx.beginPath(); ctx.roundRect(cx+2,cy+2,cw-4,ch-4,9); ctx.clip();
+    ctx.globalAlpha = m.boss ? .38 : .26; ctx.fillStyle = tint; ctx.fillRect(cx,cy,cw,ch); ctx.globalAlpha=1;
+    ctx.fillStyle = accent; ctx.fillRect(cx, cy, cw, 7);
+    ctx.fillStyle = 'rgba(255,240,200,.75)'; ctx.fillRect(cx, cy+7, cw, 1.6);
+    ctx.strokeStyle = accent; ctx.globalAlpha=.20; ctx.lineWidth=3;
+    if (pattern==='waves') for(let yy=cy+44;yy<cy+ch;yy+=22){ctx.beginPath();for(let xx=cx;xx<=cx+cw;xx+=16)ctx.lineTo(xx,yy+Math.sin(xx/18)*4);ctx.stroke();}
+    else if (pattern==='dots') { ctx.fillStyle=accent; for(let yy=cy+48;yy<cy+ch;yy+=24)for(let xx=cx+18;xx<cx+cw;xx+=28){ctx.beginPath();ctx.arc(xx,yy,3.2,0,7);ctx.fill();} }
+    else if (pattern==='feathers') for(let d=-ch;d<cw;d+=30){ctx.beginPath();ctx.moveTo(cx+d,cy+ch);ctx.quadraticCurveTo(cx+d+40,cy+ch/2,cx+d+18,cy+36);ctx.stroke();}
+    else for(let d=-ch;d<cw+ch;d+=26){ctx.beginPath();ctx.moveTo(cx+d,cy+ch);ctx.lineTo(cx+d+ch,cy+36);ctx.stroke();}
+    ctx.globalAlpha=1; ctx.restore();
+    if (m.boss) {
+      ctx.save(); ctx.shadowColor='rgba(220,40,24,.85)'; ctx.shadowBlur=18;
+      ctx.strokeStyle='#ffcf5a'; ctx.lineWidth=3.4; ctx.beginPath(); ctx.roundRect(cx-7,cy-7,cw+14,ch+14,15); ctx.stroke(); ctx.restore();
+      ctx.strokeStyle='#a01812'; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(cx+3,cy+3,cw-6,ch-6,8); ctx.stroke();
+    }
     drawCardWatermark(ctx, cx, cy, cw, ch);
     // Mini terrace strip art.
     ctx.save();
@@ -440,12 +461,12 @@ function drawCampaign(ctx, state) {
     m.party.forEach((cls, j) => {
       const base = CLASSES[cls];
       drawUnitAt(ctx, { side: 'player', cls, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp },
-        cx + 52 + j * 44, cy + 72, .32);
+        cx + 36 + j * 36, cy + 72, .28);
     });
-    m.foes.slice(0, 4).forEach(([kind], j) => {
+    m.foes.slice(0, 3).forEach(([kind], j) => {
       const base = ENEMIES[kind];
       drawUnitAt(ctx, { side: 'enemy', cls: kind, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp, boss: !!base.boss },
-        cx + cw - 52 - j * 44, cy + 72, kind === 'bandar' ? .38 : .32);
+        cx + cw - 70 - j * 36, cy + 72, kind === 'bandar' ? .34 : .28);
     });
     ctx.restore();
     ctx.strokeStyle = 'rgba(217,180,91,.55)'; ctx.lineWidth = 1.2;
@@ -453,19 +474,21 @@ function drawCampaign(ctx, state) {
     drawMissionIcon(ctx, m, cx + cw - 36, cy + 67);
 
     ctx.textAlign = 'left';
-    ctx.font = `700 28px ${SERIF}`;
+    ctx.font = `700 32px ${SERIF}`;
     try { ctx.letterSpacing = '0.56px'; } catch {}
     ctx.fillStyle = 'rgba(255,252,240,.95)';
     ctx.fillText(missionName(m), cx + 16, cy + 124.5);
     displayShadow(ctx);
-    ctx.fillStyle = m.boss ? RED : '#3a2614';
+    ctx.strokeStyle = m.boss ? 'rgba(255,220,150,.95)' : 'rgba(255,248,225,.9)'; ctx.lineWidth = 3.2;
+    ctx.strokeText(missionName(m), cx + 16, cy + 123);
+    ctx.fillStyle = m.boss ? '#8e140e' : '#3a2614';
     ctx.fillText(missionName(m), cx + 16, cy + 123);
     displayShadow(ctx, false);
     try { ctx.letterSpacing = '1.25px'; } catch {}
-    ctx.fillStyle = '#8a5a1e'; ctx.font = `700 12.5px ${SANS}`;
-    ctx.fillText(missionSub(m).toUpperCase(), cx + 17, cy + 143);
+    ctx.fillStyle = accent; ctx.font = `700 13px ${SANS}`;
+    ctx.fillText(missionSub(m).toUpperCase(), cx + 17, cy + 144);
     try { ctx.letterSpacing = '0px'; } catch {}
-    ctx.fillStyle = 'rgba(51,36,26,.94)'; ctx.font = `13.5px ${SANS}`;
+    ctx.fillStyle = 'rgba(51,36,26,.96)'; ctx.font = `14px ${SANS}`;
     wrap(ctx, missionObjective(m), cx + 16, cy + 162, cw - 32, 19.5, 2);
     const stats = [[`${m.party.length}`, t('farmersChip')], [`${m.foes.length}`, t('pestsChip')], [`▲${m.floodStart}`, t('floodChip')]];
     stats.forEach(([v, l], j) => {
@@ -529,8 +552,8 @@ export function drawMenu(ctx, state) {
   ctx.textAlign = 'left';
   ctx.fillStyle = GOLD_L; ctx.font = `700 15px ${SANS}`;
   ctx.fillText(spaced(t('terraceTactics')), 64, 92);
-  ctx.font = `700 76px ${SERIF}`;
-  ctx.strokeStyle = 'rgba(40,26,8,.9)'; ctx.lineWidth = 7;
+  ctx.font = `700 80px ${SERIF}`;
+  displayShadow(ctx); ctx.strokeStyle = 'rgba(40,26,8,.95)'; ctx.lineWidth = 9;
   ctx.strokeText('SAWAH', 60, 168);
   ctx.strokeText('TERAKHIR', 60, 244);
   const tg = ctx.createLinearGradient(0, 100, 0, 250);
