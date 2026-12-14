@@ -117,10 +117,14 @@ export function drawBoard(ctx, state) {
       // Chips pinned to the target tile's top-left corner, stacked
       // down the tile edge: clear of faces, hats, HP bars and the
       // SLUICE label at the tile floor.
-      let chipY = BOARD.y + state.forecastTarget.y * 72 + 4;
+      let chipY = BOARD.y + state.forecastTarget.y * 72 + 2;
       for (const [label, color] of chips) {
         const cw = ctx.measureText(label).width + 13;
-        const chipX = BOARD.x + state.forecastTarget.x * 72 + 4;
+        // Outside the target tile entirely (left neighbour's top corner,
+        // or the right neighbour in column 0): never on the sprite,
+        // its face/hat, the HP bar or the SLUICE label below.
+        const tileX = BOARD.x + state.forecastTarget.x * 72;
+        const chipX = state.forecastTarget.x > 1 ? tileX - cw - 68 : tileX + 72 + 5;
         ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=5; ctx.shadowOffsetY=2;
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.roundRect(chipX, chipY, cw, 19, 9); ctx.fill(); ctx.restore();
@@ -216,8 +220,41 @@ function drawFloodWeather(ctx, state) {
     // line along its bund, so nobody has to count rows from the bottom.
     const nextRowY = BOARD.y + (ROWS - 1 - level) * 72;
     if (level < ROWS) {
-      ctx.fillStyle = `rgba(64,160,230,${.14 + pulse * .12})`;
+      // Translucent water sheet over the whole at-risk row, deeper at
+      // the floor, so the next-to-drown terrace reads at a glance.
+      const wash = ctx.createLinearGradient(0, nextRowY, 0, nextRowY + 72);
+      wash.addColorStop(0, `rgba(90,190,245,${.20 + pulse * .14})`);
+      wash.addColorStop(.55, `rgba(46,140,220,${.34 + pulse * .16})`);
+      wash.addColorStop(1, `rgba(18,92,175,${.52 + pulse * .18})`);
+      ctx.fillStyle = wash;
       ctx.fillRect(BOARD.x, nextRowY, bw, 72);
+      // Animated water surface line along the top of the row.
+      ctx.strokeStyle = `rgba(220,246,255,${.75 + pulse * .25})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      for (let wx = BOARD.x; wx <= BOARD.x + bw; wx += 12)
+        ctx.lineTo(wx, nextRowY + 5 + Math.sin(now / 260 + wx / 34) * 2.6);
+      ctx.stroke();
+      // Row label pill on whichever end of the at-risk row is empty,
+      // so it never sits on a farmer's hat or head.
+      const rowLabel = t('nextFloodRow');
+      ctx.font = `700 12px ${SANS}`; tabular(ctx);
+      const rlw = ctx.measureText(rowLabel).width + 20;
+      const rowY = ROWS - 1 - level;
+      const occupied = state.units.filter(u => u.hp > 0 && u.y >= rowY - 1 && u.y <= rowY).map(u => u.x);
+      const leftFree = !occupied.some(x => x <= 2);
+      const rightFree = !occupied.some(x => x >= COLS - 3);
+      const pillX = (!leftFree && rightFree) ? BOARD.x + bw - rlw - 8 : BOARD.x + 8;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
+      ctx.fillStyle = 'rgba(8,52,92,.95)';
+      ctx.beginPath(); ctx.roundRect(pillX, nextRowY + 9, rlw, 22, 11); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#aee2ff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(pillX, nextRowY + 9, rlw, 22, 11); ctx.stroke();
+      ctx.fillStyle = '#eaf7ff'; ctx.textAlign = 'center';
+      ctx.fillText(rowLabel, pillX + rlw / 2, nextRowY + 24.5);
+      ctx.textAlign = 'left';
       ctx.save();
       ctx.shadowColor = 'rgba(255,170,60,.95)'; ctx.shadowBlur = 10 + pulse * 8;
       ctx.strokeStyle = `rgba(255,196,84,${.85 + pulse * .15})`; ctx.lineWidth = 3.6;
@@ -849,23 +886,41 @@ function drawIntents(ctx, state) {
   }
 }
 
-// Intent damage pills, drawn after the units in the target tile's
-// top-left corner — never buried under a sprite, face, hat or sluice.
+// Intent damage pills, grouped per target into ONE combined pill
+// (e.g. −3·−3·−4) parked outside the target tile's left edge at the
+// tile's top corner — never a vertical stack over a sprite's shell,
+// face, hat or the SLUICE label.
 function drawIntentPills(ctx, state) {
+  const byTarget = new Map();
   for (const { enemy, plan } of telegraphIntents(state)) {
     if (!plan || plan.pinned || !plan.target) continue;
     const dmg = Math.max(1, enemy.atk - plan.target.def);
-    const pillX = BOARD.x + plan.target.x * 72 + 4;
-    const pillY = BOARD.y + plan.target.y * 72 + 4;
+    const key = plan.target.x + ',' + plan.target.y;
+    if (!byTarget.has(key)) byTarget.set(key, { target: plan.target, dmgs: [] });
+    byTarget.get(key).dmgs.push(dmg);
+  }
+  const placed = [];
+  for (const { target, dmgs } of byTarget.values()) {
+    dmgs.sort((a, b) => b - a);
+    const label = dmgs.map(d => '−' + d).join('·');
+    ctx.font = `700 12px ${SANS}`; tabular(ctx);
+    const pw = ctx.measureText(label).width + 18;
+    const tileX = BOARD.x + target.x * 72;
+    let pillX = tileX - pw - 6;
+    if (pillX < BOARD.x + 2) pillX = tileX + 78;
+    let pillY = BOARD.y + target.y * 72 + 3;
+    // Nudge down only if another grouped pill already sits there.
+    while (placed.some(r => Math.abs(r.y - pillY) < 22 && pillX < r.x + r.w && r.x < pillX + pw)) pillY += 23;
+    placed.push({ x: pillX, y: pillY, w: pw });
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
     ctx.fillStyle = '#c22e22';
-    ctx.beginPath(); ctx.roundRect(pillX, pillY, 36, 20, 6); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, pw, 20, 6); ctx.fill();
     ctx.restore();
     ctx.strokeStyle = '#ffd2cc'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.roundRect(pillX, pillY, 36, 20, 6); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'center'; tabular(ctx);
-    ctx.fillText('−' + dmg, pillX + 18, pillY + 14.5);
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, pw, 20, 6); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.fillText(label, pillX + pw / 2, pillY + 14.5);
     ctx.textAlign = 'left';
   }
 }

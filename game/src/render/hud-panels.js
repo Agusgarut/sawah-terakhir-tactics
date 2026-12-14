@@ -234,12 +234,24 @@ function drawTurnRail(ctx, state) {
     if (i === 0 || hovered) {
       const pulse = .5 + .5 * Math.sin(performance.now() / 320);
       ctx.save();
-      ctx.shadowColor = hovered ? 'rgba(110,205,255,.95)' : 'rgba(255,205,80,.95)';
-      ctx.shadowBlur = 9 + pulse * 7;
-      ctx.strokeStyle = hovered ? '#8fd0ff' : '#ffd76a';
-      ctx.lineWidth = hovered ? 3.6 : 3.2;
+      ctx.shadowColor = hovered ? 'rgba(110,205,255,1)' : 'rgba(255,205,80,.95)';
+      ctx.shadowBlur = hovered ? 16 + pulse * 10 : 9 + pulse * 7;
+      ctx.strokeStyle = hovered ? '#aee6ff' : '#ffd76a';
+      ctx.lineWidth = hovered ? 4.6 : 3.2;
       ctx.beginPath(); ctx.arc(cx, cy, 18.5, 0, 7); ctx.stroke();
       ctx.restore();
+      if (hovered) { // bright inner ring + corner ticks: unmissable focus
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, 15.8, 0, 7); ctx.stroke();
+        ctx.strokeStyle = '#aee6ff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        for (const a of [-2.35, -0.79, 0.79, 2.35]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * 22.5, cy + Math.sin(a) * 22.5);
+          ctx.lineTo(cx + Math.cos(a) * 26.5, cy + Math.sin(a) * 26.5);
+          ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+      }
       ctx.strokeStyle = 'rgba(255,246,218,.95)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(cx, cy, 21.5, -2.4, -0.7); ctx.stroke();
       // No marker above the portrait: it would cover the panel title.
@@ -642,6 +654,56 @@ function drawCampaign(ctx, state) {
       else for(let d=-ch;d<cw+ch;d+=26){ctx.beginPath();ctx.moveTo(cx+d,cy+ch);ctx.lineTo(cx+d+ch,cy+40);ctx.stroke();}
       ctx.globalAlpha = 1;
     }
+    if (m.boss) {
+      // Cracked dam across the card floor: stone blocks, a jagged
+      // crack leaking blue water, jets bursting through — the finale
+      // is a dam about to break, not a plain red card.
+      ctx.save(); ctx.beginPath(); ctx.roundRect(cx+2,cy+2,cw-4,ch-4,9); ctx.clip();
+      const damY = cy + ch - 40;
+      for (let bx = cx; bx < cx + cw; bx += 46) {
+        const bg2 = ctx.createLinearGradient(bx, damY, bx, cy + ch);
+        bg2.addColorStop(0, '#5a4636'); bg2.addColorStop(1, '#2e2018');
+        ctx.fillStyle = bg2; ctx.fillRect(bx + 1.5, damY, 43, 40);
+        ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.4;
+        ctx.strokeRect(bx + 1.5, damY, 43, 40);
+        ctx.fillStyle = 'rgba(255,220,180,.16)'; ctx.fillRect(bx + 1.5, damY, 43, 3);
+      }
+      ctx.fillStyle = 'rgba(120,200,250,.5)'; ctx.fillRect(cx, damY - 4, cw, 4);
+      // Jagged crack splitting the dam, glowing water inside.
+      const crack = [[cx+cw*.58,damY-2],[cx+cw*.55,damY+8],[cx+cw*.60,damY+15],[cx+cw*.56,cy+ch]];
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#120806'; ctx.lineWidth = 5;
+      ctx.beginPath(); crack.forEach(([x,y],j)=> j?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke();
+      ctx.save(); ctx.shadowColor='rgba(110,205,255,.95)'; ctx.shadowBlur=9;
+      ctx.strokeStyle = '#aee2ff'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); crack.forEach(([x,y],j)=> j?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke();
+      ctx.restore();
+      // Water jets bursting out of the crack.
+      ctx.strokeStyle = 'rgba(190,232,255,.9)'; ctx.lineWidth = 2.6;
+      for (const [dx,dy] of [[-26,-16],[-8,-24],[14,-20],[30,-10]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + cw * .57, damY + 12);
+        ctx.quadraticCurveTo(cx + cw * .57 + dx * .6, damY + dy, cx + cw * .57 + dx, damY + dy + 16);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(220,246,255,.9)';
+      for (let k = 0; k < 14; k++) {
+        ctx.beginPath();
+        ctx.arc(cx + cw * .57 + ((k * 37) % 61) - 30, damY - 4 - ((k * 23) % 20), 1.6, 0, 7);
+        ctx.fill();
+      }
+      // Crack veins creeping down from the top-right corner.
+      ctx.strokeStyle = 'rgba(20,8,4,.85)'; ctx.lineWidth = 2.4;
+      for (const pts of [[[cx+cw-4,cy+30],[cx+cw-38,cy+52],[cx+cw-30,cy+84],[cx+cw-58,cy+104]],
+                         [[cx+cw-38,cy+52],[cx+cw-72,cy+66],[cx+cw-96,cy+58]]]) {
+        ctx.beginPath(); pts.forEach(([x,y],j)=> j?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(140,215,255,.75)'; ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(cx+cw-4,cy+30); ctx.lineTo(cx+cw-38,cy+52); ctx.lineTo(cx+cw-30,cy+84);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
     if (m.boss) {
       ctx.save(); ctx.shadowColor='rgba(255,80,36,.95)'; ctx.shadowBlur=22;
@@ -664,20 +726,54 @@ function drawCampaign(ctx, state) {
     }
     // Party + pest sprites on the strip, clear of the big corner icon.
     const pStep = m.party.length > 4 ? 29 : 36;
+    const stripUnits = [];
     m.party.forEach((cls, j) => {
       const base = CLASSES[cls];
+      const ux = cx + (m.party.length > 4 ? 32 : 34) + j * pStep;
       drawUnitAt(ctx, { side: 'player', cls, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp },
-        cx + (m.party.length > 4 ? 32 : 34) + j * pStep, cy + 74, .28, { hideHp: !hovered });
+        ux, cy + 74, .28, { hideHp: true });
+      stripUnits.push({ x: ux, hp: base.hp, side: 'player' });
     });
     m.foes.slice(0, 3).forEach(([kind], j) => {
       const base = ENEMIES[kind];
+      const ux = cx + cw - 116 - j * 34;
       drawUnitAt(ctx, { side: 'enemy', cls: kind, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp, boss: !!base.boss },
-        cx + cw - 116 - j * 34, cy + 74, kind === 'bandar' ? .34 : .28, { hideHp: !hovered });
+        ux, cy + 74, kind === 'bandar' ? .34 : .28, { hideHp: true });
+      stripUnits.push({ x: ux, hp: base.hp, side: 'enemy' });
     });
     ctx.restore();
     ctx.strokeStyle = m.boss ? 'rgba(255,150,80,.65)' : 'rgba(217,180,91,.55)'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.roundRect(cx + 14, cy + 42, cw - 28, 48, 6); ctx.stroke();
     drawMissionIcon(ctx, m, cx + cw - 46, cy + 70);
+    if (hovered) {
+      // Hover only: clean HP bars under portraits (no tiny numbers)
+      // plus one readable summary pill floating above the card.
+      for (const su of stripUnits) {
+        ctx.fillStyle = 'rgba(8,16,10,.88)';
+        ctx.beginPath(); ctx.roundRect(su.x - 14, cy + 83, 28, 6, 3); ctx.fill();
+        ctx.fillStyle = su.side === 'player' ? '#7ed957' : '#ff7a5c';
+        ctx.beginPath(); ctx.roundRect(su.x - 12.5, cy + 84.5, 25, 3, 1.5); ctx.fill();
+      }
+      const pHp = m.party.reduce((a, c) => a + CLASSES[c].hp, 0);
+      const fHp = m.foes.reduce((a, [k]) => a + ENEMIES[k].hp, 0);
+      const label = t('partyHp', { a: pHp, b: pHp, c: fHp, d: fHp });
+      ctx.font = `700 12.5px ${SANS}`; tabular(ctx);
+      const lw = ctx.measureText(label).width + 26;
+      // Smart flip: top-row cards show it above, bottom-row cards flip
+      // it below — never over the stats of the card row above.
+      const tipY = Math.floor(i / 3) === 0 ? cy - 36 : cy + ch + 12;
+      const tipX = Math.min(1280 - lw - 8, Math.max(8, cx + cw / 2 - lw / 2));
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.65)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+      ctx.fillStyle = m.boss ? 'rgba(46,10,6,.96)' : 'rgba(18,34,20,.96)';
+      ctx.beginPath(); ctx.roundRect(tipX, tipY, lw, 22, 11); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(tipX, tipY, lw, 22, 11); ctx.stroke();
+      ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
+      ctx.fillText(label, tipX + lw / 2, tipY + 15);
+      ctx.textAlign = 'left';
+    }
 
     ctx.textAlign = 'left';
     ctx.font = `700 32px ${SERIF}`;
@@ -745,6 +841,25 @@ function drawCampaign(ctx, state) {
     ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
     ctx.fillText(badgeLabel, cx + cw - bw2 / 2 - 14, cy + 211 + (pillHover ? -2 : 0));
     ctx.textAlign = 'left';
+    if (m.boss) {
+      // Distinctive boss-finale badge: dam-breach warning seal.
+      const damLabel = t('damBadge');
+      ctx.font = `700 11.5px ${SANS}`;
+      const dw = ctx.measureText(damLabel).width + 22;
+      const dx2 = cx + cw - dw - 14, dy2 = cy + 128;
+      ctx.save();
+      ctx.shadowColor = 'rgba(80,180,255,.8)'; ctx.shadowBlur = 12;
+      const dg = ctx.createLinearGradient(dx2, dy2, dx2, dy2 + 22);
+      dg.addColorStop(0, '#144a75'); dg.addColorStop(1, '#0a2c48');
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.roundRect(dx2, dy2, dw, 22, 11); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(dx2, dy2, dw, 22, 11); ctx.stroke();
+      ctx.fillStyle = '#eaf7ff'; ctx.textAlign = 'center';
+      ctx.fillText(damLabel, dx2 + dw / 2, dy2 + 15);
+      ctx.textAlign = 'left';
+    }
     if (state.mission.id === m.id) {
       ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3.6;
       ctx.beginPath(); ctx.roundRect(cx - 9, cy - 9, cw + 18, ch + 18, 15); ctx.stroke();
@@ -759,11 +874,13 @@ function drawCampaign(ctx, state) {
     }
     if (hovered) {
       ctx.save();
-      ctx.shadowColor = m.boss ? 'rgba(255,90,50,.95)' : 'rgba(255,214,100,.95)';
-      ctx.shadowBlur = 22;
-      ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3;
+      ctx.shadowColor = m.boss ? 'rgba(255,90,50,1)' : 'rgba(255,214,100,1)';
+      ctx.shadowBlur = 30;
+      ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 4.2;
       ctx.beginPath(); ctx.roundRect(cx - 8, cy - 8, cw + 16, ch + 16, 15); ctx.stroke();
       ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(cx - 13, cy - 13, cw + 26, ch + 26, 18); ctx.stroke();
     }
     ctx.restore();
   });
