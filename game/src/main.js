@@ -138,6 +138,22 @@ function tileFromEvent(ev) {
 
 canvas.addEventListener('mousemove', ev => {
   const { px, py, x, y } = tileFromEvent(ev);
+  // Hover lift/glow targets: campaign cards, PLAY/BOSS pills, menu stats.
+  state.hoverMission = null; state.hoverPlayMission = null; state.hoverStat = null;
+  if (state.campaign) {
+    const col = Math.floor((px - 56) / 404), row = Math.floor((py - 212) / 252);
+    const i = col + 3 * row;
+    if (i >= 0 && i < 6 && px >= 56 + col * 404 && px <= 56 + col * 404 + 364 &&
+        py >= 212 + row * 252 && py <= 212 + row * 252 + 228) {
+      state.hoverMission = i;
+      const cx = 56 + col * 404, cy = 212 + row * 252;
+      if (px >= cx + 364 - 96 && py >= cy + 190 && py <= cy + 222) state.hoverPlayMission = i;
+    }
+  }
+  if (state.menu && py >= 710 && py <= 770) {
+    const i = Math.floor((px - 64) / 196);
+    if (i >= 0 && i < 6 && px <= 64 + i * 196 + 182) state.hoverStat = i;
+  }
   state.hoverUnit = state.units.find(u => u.hp > 0 && u.side === 'enemy' && u.x === x && u.y === y) || null;
   // Turn-order portrait hover: gold ring + name/HP/position tooltip.
   state.hoverRailUnit = null;
@@ -151,6 +167,7 @@ canvas.addEventListener('mousemove', ev => {
 canvas.addEventListener('mouseleave', () => {
   state.hoverUnit = null;
   state.hoverRailUnit = null;
+  state.hoverMission = null; state.hoverPlayMission = null; state.hoverStat = null;
 });
 canvas.addEventListener('click', ev => {
   const { px, py, x, y } = tileFromEvent(ev);
@@ -251,6 +268,7 @@ function draw() {
 const shot = params.get('shot');
 if (shot === '1') {
   state.menu = true;
+  state.hoverStat = 0; // staged hover: stat plaque lift + glow
 } else if (shot === '2') {
   state.menu = false;
   state.round = 2; state.floodLevel = 1; state.floodClock = 1;
@@ -279,6 +297,8 @@ if (shot === '1') {
   state = newBattle(6, 'normal');
   state.menu = false;
   state.campaign = true;
+  state.hoverMission = 5; // staged hover: boss card lift, glow, HP strip
+  state.hoverPlayMission = 5;
   select(firstReady());
 } else if (params.get('mission')) {
   state.menu = false;

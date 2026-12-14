@@ -113,10 +113,10 @@ function chip(ctx, x, y, w, label, value, color = INK) {
 export function drawHud(ctx, state) {
   if (state.menu) { drawMenu(ctx, state); return; }
   drawTitleBar(ctx, state);
+  if (state.campaign) { drawCampaign(ctx, state); return; }
   drawTurnRail(ctx, state);
   drawSidePanel(ctx, state);
   drawHotbar(ctx, state);
-  if (state.campaign) drawCampaign(ctx, state);
   if (state.over) drawEnd(ctx, state);
   if (!state.campaign && state.hoverRailUnit?.hp > 0) drawTurnTooltip(ctx, state);
 }
@@ -133,7 +133,9 @@ function drawTurnTooltip(ctx, state) {
   const tw = Math.max(ctx.measureText(title).width, 150);
   ctx.font = `600 12.5px ${SANS}`;
   const w = Math.max(tw, ctx.measureText(sub).width) + 30;
-  const x = Math.min(1244 - w, Math.max(916, cx - w / 2)), y = 184;
+  // Dedicated slot left of the rail, over the board's top-right corner:
+  // the tooltip never covers the OBJECTIVE text below the rail.
+  const x = 916 - w, y = 108;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
   const g = ctx.createLinearGradient(x, y, x, y + 52);
@@ -144,8 +146,8 @@ function drawTurnTooltip(ctx, state) {
   ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 1.8; ctx.stroke();
   ctx.fillStyle = '#ffd76a';
   ctx.beginPath();
-  const ax = Math.min(x + w - 18, Math.max(x + 18, cx));
-  ctx.moveTo(ax - 7, y); ctx.lineTo(ax + 7, y); ctx.lineTo(ax, y - 8);
+  const ay = Math.min(y + 40, Math.max(y + 12, TURN_RAIL.cy));
+  ctx.moveTo(x + w, ay - 7); ctx.lineTo(x + w, ay + 7); ctx.lineTo(x + w + 9, ay);
   ctx.closePath(); ctx.fill();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff3cf'; ctx.font = `700 15px ${SERIF}`;
@@ -590,6 +592,9 @@ function drawCampaign(ctx, state) {
   MISSIONS.forEach((m, i) => {
     const A = ACCENTS[i], accent = A.accent, pattern = A.pattern;
     const cx = 56 + (i % 3) * 404, cy = 212 + Math.floor(i / 3) * 252, cw = 364, ch = 228;
+    const hovered = state.hoverMission === i;
+    ctx.save();
+    if (hovered) ctx.translate(0, -2); // hover lift
     // Carved wood frame behind the tinted card.
     ctx.save();
     ctx.shadowColor = m.boss ? 'rgba(200,40,16,.65)' : 'rgba(0,0,0,.6)';
@@ -662,12 +667,12 @@ function drawCampaign(ctx, state) {
     m.party.forEach((cls, j) => {
       const base = CLASSES[cls];
       drawUnitAt(ctx, { side: 'player', cls, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp },
-        cx + (m.party.length > 4 ? 32 : 34) + j * pStep, cy + 74, .28);
+        cx + (m.party.length > 4 ? 32 : 34) + j * pStep, cy + 74, .28, { hideHp: !hovered });
     });
     m.foes.slice(0, 3).forEach(([kind], j) => {
       const base = ENEMIES[kind];
       drawUnitAt(ctx, { side: 'enemy', cls: kind, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp, boss: !!base.boss },
-        cx + cw - 116 - j * 34, cy + 74, kind === 'bandar' ? .34 : .28);
+        cx + cw - 116 - j * 34, cy + 74, kind === 'bandar' ? .34 : .28, { hideHp: !hovered });
     });
     ctx.restore();
     ctx.strokeStyle = m.boss ? 'rgba(255,150,80,.65)' : 'rgba(217,180,91,.55)'; ctx.lineWidth = 1.2;
@@ -729,11 +734,16 @@ function drawCampaign(ctx, state) {
     const badgeLabel = m.boss ? t('boss') : t('play');
     ctx.font = `700 14px ${SANS}`;
     const bw2 = ctx.measureText(badgeLabel).width + 26;
-    ctx.fillStyle = m.boss ? RED : '#2e6e34';
+    const pillHover = state.hoverPlayMission === i;
+    ctx.save();
+    if (pillHover) { ctx.translate(0, -2); ctx.shadowColor = m.boss ? 'rgba(255,90,50,.95)' : 'rgba(120,230,140,.95)'; ctx.shadowBlur = 16; }
+    ctx.fillStyle = pillHover ? (m.boss ? '#d63a2a' : '#3a8a42') : (m.boss ? RED : '#2e6e34');
     ctx.beginPath(); ctx.roundRect(cx + cw - bw2 - 14, cy + 192, bw2, 28, 14); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,243,208,.9)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = pillHover ? '#ffe678' : 'rgba(255,243,208,.9)'; ctx.lineWidth = pillHover ? 2.2 : 1.4;
+    ctx.beginPath(); ctx.roundRect(cx + cw - bw2 - 14, cy + 192 + (pillHover ? -2 : 0), bw2, 28, 14); ctx.stroke();
     ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
-    ctx.fillText(badgeLabel, cx + cw - bw2 / 2 - 14, cy + 211);
+    ctx.fillText(badgeLabel, cx + cw - bw2 / 2 - 14, cy + 211 + (pillHover ? -2 : 0));
     ctx.textAlign = 'left';
     if (state.mission.id === m.id) {
       ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3.6;
@@ -747,10 +757,29 @@ function drawCampaign(ctx, state) {
       ctx.fillText(t('current'), cx + cw - cw3 / 2 - 10, cy + 23);
       ctx.textAlign = 'left';
     }
+    if (hovered) {
+      ctx.save();
+      ctx.shadowColor = m.boss ? 'rgba(255,90,50,.95)' : 'rgba(255,214,100,.95)';
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(cx - 8, cy - 8, cw + 16, ch + 16, 15); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
   });
+  // One clean footer line on an opaque pill — no ghost text behind it.
+  ctx.font = `700 14.5px ${SANS}`;
+  const footW = ctx.measureText(t('campaignFoot')).width + 44;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = 'rgba(14,26,18,.96)';
+  ctx.beginPath(); ctx.roundRect(640 - footW / 2, 728, footW, 34, 17); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.roundRect(640 - footW / 2, 728, footW, 34, 17); ctx.stroke();
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#f4e3ac'; ctx.font = `13px ${SANS}`;
-  ctx.fillText(t('campaignFoot'), 640, 752);
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(t('campaignFoot'), 640, 750);
   ctx.textAlign = 'left';
 }
 
@@ -868,10 +897,13 @@ export function drawMenu(ctx, state) {
     ['3', t('featDiff'), '≋'], ['▲9', t('featTerraces'), '▲'], ['1', t('featBoss'), '★'],
   ];
   feats.forEach(([v, l, icon], i) => {
-    const fx = 64 + i * 196, fy = 712, fw = 182, fh = 56;
+    const fx = 64 + i * 196, fw = 182, fh = 56;
+    const statHover = state.hoverStat === i;
+    const fy = 712 + (statHover ? -2 : 0);
     // Carved wooden plaque: rounded corners, grain, brass rim, rivets.
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    ctx.shadowColor = statHover ? 'rgba(255,214,100,.9)' : 'rgba(0,0,0,.55)';
+    ctx.shadowBlur = statHover ? 22 : 10; ctx.shadowOffsetY = statHover ? 5 : 3;
     const fg = ctx.createLinearGradient(fx, fy, fx, fy + fh);
     fg.addColorStop(0, '#6e4f2a'); fg.addColorStop(.45, '#543c20'); fg.addColorStop(1, '#382712');
     ctx.fillStyle = fg;
@@ -900,7 +932,7 @@ export function drawMenu(ctx, state) {
     ctx.fillStyle = ish; ctx.fillRect(fx, fy + fh - 16, fw, 16);
     ctx.restore();
     // Brass rim + inner pinstripe.
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 1.8;
+    ctx.strokeStyle = statHover ? '#ffe678' : GOLD; ctx.lineWidth = statHover ? 2.8 : 1.8;
     ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, 14); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,233,168,.4)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.roundRect(fx + 4, fy + 4, fw - 8, fh - 8, 11); ctx.stroke();

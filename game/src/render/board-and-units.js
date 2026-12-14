@@ -66,6 +66,7 @@ export function drawBoard(ctx, state) {
   if (state.showIntent) drawIntents(ctx, state);
   const units = state.units.filter(u => u.hp > 0).slice().sort((a, b) => a.y - b.y);
   for (const u of units) drawUnit(ctx, state, u);
+  if (state.showIntent) drawIntentPills(ctx, state);
   drawFloodWeather(ctx, state);
 
   if (state.selected && state.selected.hp > 0) {
@@ -108,17 +109,18 @@ export function drawBoard(ctx, state) {
       // Flank / height chips in a row below the HP bar, clear of the
       // sprite itself.
       const chips = [];
-      if (f.flank) chips.push(['⚔ ' + t('flank'), '#2e6e34']);
       if (f.heightDiff > 0) chips.push([`▲ +${f.heightDiff}`, '#1e6a9e']);
       if (f.heightDiff < 0) chips.push([`▼ ${f.heightDiff}`, '#b03024']);
+      if (f.flank) chips.push(['⚔ ' + t('flank'), '#2e6e34']);
       if (f.cover) chips.push(['🛡 −' + f.cover, '#6a5138']);
       ctx.font = `700 11.5px ${SANS}`; tabular(ctx);
-      // Compact stack lifted up-left of the target: clear of the sluice
-      // label, the snail shell, HP bars and faces below it.
-      let chipY = c.py - 66;
+      // Chips pinned to the target tile's top-left corner, stacked
+      // down the tile edge: clear of faces, hats, HP bars and the
+      // SLUICE label at the tile floor.
+      let chipY = BOARD.y + state.forecastTarget.y * 72 + 4;
       for (const [label, color] of chips) {
         const cw = ctx.measureText(label).width + 13;
-        const chipX = Math.max(42, c.px - 128);
+        const chipX = BOARD.x + state.forecastTarget.x * 72 + 4;
         ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=5; ctx.shadowOffsetY=2;
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.roundRect(chipX, chipY, cw, 19, 9); ctx.fill(); ctx.restore();
@@ -210,6 +212,30 @@ function drawFloodWeather(ctx, state) {
     ctx.setLineDash([14, 10]); ctx.lineDashOffset = -now / 40;
     ctx.beginPath(); ctx.roundRect(BOARD.x + 3, BOARD.y + 3, bw - 6, bh - 6, 6); ctx.stroke();
     ctx.setLineDash([]);
+    // The exact terrace row that drowns next gets a pulsing warning
+    // line along its bund, so nobody has to count rows from the bottom.
+    const nextRowY = BOARD.y + (ROWS - 1 - level) * 72;
+    if (level < ROWS) {
+      ctx.fillStyle = `rgba(64,160,230,${.14 + pulse * .12})`;
+      ctx.fillRect(BOARD.x, nextRowY, bw, 72);
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,170,60,.95)'; ctx.shadowBlur = 10 + pulse * 8;
+      ctx.strokeStyle = `rgba(255,196,84,${.85 + pulse * .15})`; ctx.lineWidth = 3.6;
+      ctx.setLineDash([18, 10]); ctx.lineDashOffset = -now / 32;
+      ctx.beginPath();
+      ctx.moveTo(BOARD.x, nextRowY + 70); ctx.lineTo(BOARD.x + bw, nextRowY + 70);
+      ctx.stroke();
+      ctx.restore(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffd76a';
+      for (let cx2 = BOARD.x + 36; cx2 < BOARD.x + bw; cx2 += 72) {
+        const bob = Math.sin(now / 300 + cx2 / 40) * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx2 - 8, nextRowY + 58 + bob);
+        ctx.lineTo(cx2 + 8, nextRowY + 58 + bob);
+        ctx.lineTo(cx2, nextRowY + 67 + bob);
+        ctx.closePath(); ctx.fill();
+      }
+    }
     const label = t('floodWarning');
     ctx.font = `700 13px ${SANS}`; tabular(ctx);
     const lw = ctx.measureText(label).width + 28;
@@ -365,6 +391,28 @@ function drawTile(ctx, state, x, y, danger, reach) {
   }
 
   drawSpecialTileIcon(ctx, tile, px, py);
+
+  // Height read at the tile edge: high ground (▲7+) wears a warm gold
+  // rim along its top and left edges; low ground (▲3 and under, first
+  // to drown) sinks under a cool blue shadow on the same edges.
+  if (tile.height >= 6) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,205,80,.75)'; ctx.shadowBlur = 6;
+    ctx.strokeStyle = 'rgba(255,222,130,.95)'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(px + 2, py + 26); ctx.lineTo(px + 2, py + 2); ctx.lineTo(px + 70, py + 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,226,150,.16)'; ctx.fillRect(px, py, 72, 10);
+  } else if (tile.height <= 2) {
+    const lg = ctx.createLinearGradient(px, py, px, py + 72);
+    lg.addColorStop(0, 'rgba(24,72,120,.34)'); lg.addColorStop(1, 'rgba(24,72,120,.10)');
+    ctx.fillStyle = lg; ctx.fillRect(px, py, 72, 72);
+    ctx.strokeStyle = 'rgba(110,190,245,.8)'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(px + 2, py + 26); ctx.lineTo(px + 2, py + 2); ctx.lineTo(px + 70, py + 2);
+    ctx.stroke();
+  }
 
   if (danger.has(x + ',' + y) && state.phase === 'player') {
     const pulse = .5 + .5 * Math.sin(performance.now() / 420 + (x + y) * .7);
@@ -797,13 +845,28 @@ function drawIntents(ctx, state) {
       const t = tileCenter(plan.target.x, plan.target.y);
       ctx.strokeStyle = 'rgba(255,84,66,.95)'; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.moveTo(b.px, b.py - 14); ctx.lineTo(t.px, t.py - 26); ctx.stroke();
-      const dmg = Math.max(1, enemy.atk - plan.target.def);
-      ctx.fillStyle = '#c22e22';
-      ctx.beginPath(); ctx.roundRect(t.px - 68, t.py - 30, 36, 20, 6); ctx.fill();
-      ctx.strokeStyle = '#ffd2cc'; ctx.lineWidth = 1.4; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'center';
-      ctx.fillText('−' + dmg, t.px - 50, t.py - 16);
     }
+  }
+}
+
+// Intent damage pills, drawn after the units in the target tile's
+// top-left corner — never buried under a sprite, face, hat or sluice.
+function drawIntentPills(ctx, state) {
+  for (const { enemy, plan } of telegraphIntents(state)) {
+    if (!plan || plan.pinned || !plan.target) continue;
+    const dmg = Math.max(1, enemy.atk - plan.target.def);
+    const pillX = BOARD.x + plan.target.x * 72 + 4;
+    const pillY = BOARD.y + plan.target.y * 72 + 4;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#c22e22';
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, 36, 20, 6); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#ffd2cc'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, 36, 20, 6); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'center'; tabular(ctx);
+    ctx.fillText('−' + dmg, pillX + 18, pillY + 14.5);
+    ctx.textAlign = 'left';
   }
 }
 
@@ -812,7 +875,7 @@ export function drawUnit(ctx, state, u) {
   drawUnitAt(ctx, u, px, py, u.boss ? 1.28 : 1);
 }
 
-export function drawUnitAt(ctx, u, px, py, s = 1) {
+export function drawUnitAt(ctx, u, px, py, s = 1, opts = {}) {
   // Warm/cool halo so the silhouette lifts off the brown-green paddy.
   const halo = ctx.createRadialGradient(px, py - 16 * s, 4, px, py - 16 * s, 52 * s);
   halo.addColorStop(0, u.side === 'player' ? 'rgba(255,232,160,.34)' : 'rgba(255,120,96,.30)');
@@ -848,6 +911,7 @@ export function drawUnitAt(ctx, u, px, py, s = 1) {
     ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'center';
     ctx.fillText(t('done'), px, py + 2);
   }
+  if (opts.hideHp) return;
   const bw = 50 * s, bx = px - bw / 2, by = py + 31 * s;
   ctx.fillStyle = 'rgba(8,16,10,.88)';
   ctx.beginPath(); ctx.roundRect(bx - 2, by - 2, bw + 4, 11, 4); ctx.fill();
