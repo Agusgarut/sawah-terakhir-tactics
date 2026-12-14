@@ -4,7 +4,8 @@
 
 import { newBattle, pushLog, checkEnd, living } from './state/battle-state.js';
 import { drawBoard, BOARD } from './render/board-and-units.js';
-import { drawHud, LANG_TOGGLE } from './render/hud-panels.js';
+import { drawHud, LANG_TOGGLE, TURN_RAIL } from './render/hud-panels.js';
+import { turnOrder } from './rules/move-and-range.js';
 import { t, setLang, toggleLang, getLang, unitName, abilityName } from './depth/language-menu.js';
 import { reachableTiles, attackTargets, manhattan } from './rules/move-and-range.js';
 import { resolveStrike } from './rules/forecast-and-flanking.js';
@@ -136,8 +137,20 @@ function tileFromEvent(ev) {
 }
 
 canvas.addEventListener('mousemove', ev => {
-  const { x, y } = tileFromEvent(ev);
+  const { px, py, x, y } = tileFromEvent(ev);
   state.hoverUnit = state.units.find(u => u.hp > 0 && u.side === 'enemy' && u.x === x && u.y === y) || null;
+  // Turn-order portrait hover: gold ring + name/HP/position tooltip.
+  state.hoverRailUnit = null;
+  if (!state.menu && !state.campaign && py >= TURN_RAIL.y && py <= TURN_RAIL.y + TURN_RAIL.h) {
+    const order = turnOrder(state).slice(0, 9);
+    const i = order.findIndex((u, j) =>
+      Math.hypot(px - (TURN_RAIL.cx0 + j * TURN_RAIL.step), py - TURN_RAIL.cy) <= TURN_RAIL.r + 4);
+    if (i >= 0) state.hoverRailUnit = order[i];
+  }
+});
+canvas.addEventListener('mouseleave', () => {
+  state.hoverUnit = null;
+  state.hoverRailUnit = null;
 });
 canvas.addEventListener('click', ev => {
   const { px, py, x, y } = tileFromEvent(ev);
@@ -259,6 +272,7 @@ if (shot === '1') {
   foe.hp = 17;
   living(state, 'enemy')[0].marked = true;
   select(arit); state.forecastTarget = foe;
+  state.hoverRailUnit = arit; // staged hover: ring + tooltip on the rail
   log(t('shotIntent'));
   log(t('shotFlank'));
 } else if (shot === '4') {

@@ -118,6 +118,41 @@ export function drawHud(ctx, state) {
   drawHotbar(ctx, state);
   if (state.campaign) drawCampaign(ctx, state);
   if (state.over) drawEnd(ctx, state);
+  if (!state.campaign && state.hoverRailUnit?.hp > 0) drawTurnTooltip(ctx, state);
+}
+
+// Hover tooltip for a turn-order portrait: name, HP and board position.
+function drawTurnTooltip(ctx, state) {
+  const u = state.hoverRailUnit;
+  const order = turnOrder(state).slice(0, 9);
+  const i = Math.max(0, order.indexOf(u));
+  const cx = TURN_RAIL.cx0 + i * TURN_RAIL.step;
+  const title = unitName(u);
+  const sub = t('railPos', { hp: u.hp, max: u.maxHp, n: 9 - u.y, x: u.x + 1, y: u.y + 1 });
+  ctx.font = `700 15px ${SERIF}`;
+  const tw = Math.max(ctx.measureText(title).width, 150);
+  ctx.font = `600 12.5px ${SANS}`;
+  const w = Math.max(tw, ctx.measureText(sub).width) + 30;
+  const x = Math.min(1244 - w, Math.max(916, cx - w / 2)), y = 184;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+  const g = ctx.createLinearGradient(x, y, x, y + 52);
+  g.addColorStop(0, 'rgba(28,42,30,.98)'); g.addColorStop(1, 'rgba(14,26,18,.98)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.roundRect(x, y, w, 52, 9); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#ffd76a';
+  ctx.beginPath();
+  const ax = Math.min(x + w - 18, Math.max(x + 18, cx));
+  ctx.moveTo(ax - 7, y); ctx.lineTo(ax + 7, y); ctx.lineTo(ax, y - 8);
+  ctx.closePath(); ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff3cf'; ctx.font = `700 15px ${SERIF}`;
+  displayShadow(ctx); ctx.fillText(title, x + w / 2, y + 21); displayShadow(ctx, false);
+  ctx.fillStyle = '#bfe8ff'; ctx.font = `600 12.5px ${SANS}`; tabular(ctx);
+  ctx.fillText(sub, x + w / 2, y + 40);
+  ctx.textAlign = 'left';
 }
 
 function drawTitleBar(ctx, state) {
@@ -163,17 +198,21 @@ function drawTitleBar(ctx, state) {
   ctx.textAlign = 'left';
 }
 
+export const TURN_RAIL = { x: 930, y: 96, w: 314, h: 82, cx0: 960, cy: 141, step: 33.5, r: 19 };
+
 function drawTurnRail(ctx, state) {
   const x = 930, w = 314;
-  panel(ctx, x, 96, w, 76, t('turnOrder'));
+  panel(ctx, x, 96, w, 82, t('turnOrder'));
   const order = turnOrder(state).slice(0, 9);
   order.forEach((u, i) => {
-    const cx = x + 30 + i * 33.5, cy = 137;
-    if (i === 0) { // active unit: warm halo so the rail reads at a glance
-      const hg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 26);
-      hg.addColorStop(0, 'rgba(255,214,100,.55)'); hg.addColorStop(1, 'rgba(255,214,100,0)');
+    const cx = x + 30 + i * 33.5, cy = 141;
+    const hovered = state.hoverRailUnit === u;
+    if (i === 0 || hovered) { // active / hovered: warm halo + gold ring
+      const hg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 28);
+      hg.addColorStop(0, hovered ? 'rgba(140,220,255,.6)' : 'rgba(255,214,100,.55)');
+      hg.addColorStop(1, 'rgba(255,214,100,0)');
       ctx.fillStyle = hg;
-      ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, 28, 0, 7); ctx.fill();
     }
     ctx.fillStyle = 'rgba(10,22,14,.8)';
     ctx.beginPath(); ctx.arc(cx, cy, 15.5, 0, 7); ctx.fill();
@@ -189,6 +228,19 @@ function drawTurnRail(ctx, state) {
       ctx.beginPath(); ctx.arc(cx, cy, 15.5, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = `700 13px ${SANS}`; ctx.textAlign = 'center';
       ctx.fillText('✓', cx, cy + 4.5);
+    }
+    if (i === 0 || hovered) {
+      const pulse = .5 + .5 * Math.sin(performance.now() / 320);
+      ctx.save();
+      ctx.shadowColor = hovered ? 'rgba(110,205,255,.95)' : 'rgba(255,205,80,.95)';
+      ctx.shadowBlur = 9 + pulse * 7;
+      ctx.strokeStyle = hovered ? '#8fd0ff' : '#ffd76a';
+      ctx.lineWidth = hovered ? 3.6 : 3.2;
+      ctx.beginPath(); ctx.arc(cx, cy, 18.5, 0, 7); ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,246,218,.95)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(cx, cy, 21.5, -2.4, -0.7); ctx.stroke();
+      // No marker above the portrait: it would cover the panel title.
     }
     // Speed number in a big dark-and-gold badge, readable at a glance.
     ctx.save();
@@ -331,14 +383,18 @@ function drawSidePanel(ctx, state) {
   ctx.fillStyle = kg;
   ctx.beginPath(); ctx.roundRect(x, 726, w, 46, 10); ctx.fill();
   ctx.restore();
-  ctx.strokeStyle = 'rgba(217,180,91,.75)'; ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#e8c96e'; ctx.lineWidth = 1.8;
   ctx.beginPath(); ctx.roundRect(x, 726, w, 46, 10); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,240,200,.35)'; ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(255,240,200,.55)'; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(x + 12, 728.4); ctx.lineTo(x + w - 12, 728.4); ctx.stroke();
-  ctx.fillStyle = '#f4e3ac'; ctx.font = `600 13.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText(keyLines[0], x + w / 2, 745);
-  ctx.fillStyle = '#d9c9a0';
-  ctx.fillText(keyLines[1], x + w / 2, 763);
+  ctx.font = `700 14.5px ${SANS}`; ctx.textAlign = 'center';
+  ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 3.4;
+  ctx.strokeText(keyLines[0], x + w / 2, 746);
+  ctx.fillStyle = '#fff3cf';
+  ctx.fillText(keyLines[0], x + w / 2, 746);
+  ctx.strokeText(keyLines[1], x + w / 2, 765);
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillText(keyLines[1], x + w / 2, 765);
   ctx.textAlign = 'left';
 }
 
@@ -634,23 +690,38 @@ function drawCampaign(ctx, state) {
     ctx.fillStyle = accent; ctx.font = `700 13px ${SANS}`;
     ctx.fillText(missionSub(m).toUpperCase(), cx + 17, cy + 148);
     try { ctx.letterSpacing = '0px'; } catch {}
-    ctx.fillStyle = A.ink; ctx.font = `14px ${SANS}`;
-    wrap(ctx, missionObjective(m), cx + 16, cy + 167, cw - 32, 18.5, 2);
+    // Description: semibold, generous 1.5 line-height, soft shadow so
+    // it never reads thin or cramped against the card floor.
+    ctx.save();
+    ctx.shadowColor = m.boss ? 'rgba(0,0,0,.8)' : 'rgba(255,255,244,.65)';
+    ctx.shadowBlur = 2; ctx.shadowOffsetY = 1;
+    ctx.fillStyle = A.ink; ctx.font = `600 13.5px ${SANS}`;
+    wrap(ctx, missionObjective(m), cx + 16, cy + 165, cw - 34, 20.5, 2);
+    ctx.restore();
     const stats = [[`${m.party.length}`, t('farmersChip')], [`${m.foes.length}`, t('pestsChip')], [`▲${m.floodStart}`, t('floodChip')]];
     stats.forEach(([v, l], j) => {
-      if (j < 2) { chip(ctx, cx + 16 + j * 84, cy + 189, 76, l, v, INK); return; }
-      // Flood chip filled blue with level pips — reads at a glance.
-      const fx2 = cx + 16 + j * 84;
-      ctx.fillStyle = '#1e6a9e';
-      ctx.beginPath(); ctx.roundRect(fx2, cy + 189, 76, 34, 6); ctx.fill();
-      ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 1.4; ctx.stroke();
-      ctx.fillStyle = '#cfeaff'; ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
-      ctx.fillText(spaced(l), fx2 + 38, cy + 202);
-      ctx.fillStyle = '#fff'; ctx.font = `700 16px ${SANS}`;
-      ctx.fillText(v, fx2 + 30, cy + 218);
+      if (j < 2) { chip(ctx, cx + 16 + j * 72, cy + 189, 64, l, v, INK); return; }
+      // Wide flood chip: bold level number + four spaced segments.
+      const fx2 = cx + 160;
+      const fg = ctx.createLinearGradient(fx2, cy + 189, fx2, cy + 223);
+      fg.addColorStop(0, '#2c7ab8'); fg.addColorStop(1, '#144a75');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.roundRect(fx2, cy + 189, 104, 34, 6); ctx.fill();
+      ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#d8f1ff'; ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(spaced(l), fx2 + 52, cy + 201);
+      ctx.fillStyle = '#fff'; ctx.font = `700 17px ${SANS}`; tabular(ctx);
+      ctx.fillText(v, fx2 + 19, cy + 219);
       for (let k = 0; k < 4; k++) {
-        ctx.fillStyle = k < m.floodStart ? '#bfe8ff' : 'rgba(255,255,255,.3)';
-        ctx.beginPath(); ctx.roundRect(fx2 + 44 + k * 7.5, cy + 210, 5.5, 7, 1.6); ctx.fill();
+        const sx = fx2 + 38 + k * 16.5;
+        ctx.fillStyle = k < m.floodStart ? '#bfe8ff' : 'rgba(255,255,255,.22)';
+        ctx.beginPath(); ctx.roundRect(sx, cy + 208, 12, 10, 3); ctx.fill();
+        ctx.strokeStyle = k < m.floodStart ? '#eaf7ff' : 'rgba(190,225,250,.55)';
+        ctx.lineWidth = 1; ctx.stroke();
+        if (k < m.floodStart) {
+          ctx.fillStyle = 'rgba(255,255,255,.85)';
+          ctx.fillRect(sx + 2, cy + 209.6, 8, 2);
+        }
       }
       ctx.textAlign = 'left';
     });

@@ -66,6 +66,7 @@ export function drawBoard(ctx, state) {
   if (state.showIntent) drawIntents(ctx, state);
   const units = state.units.filter(u => u.hp > 0).slice().sort((a, b) => a.y - b.y);
   for (const u of units) drawUnit(ctx, state, u);
+  drawFloodWeather(ctx, state);
 
   if (state.selected && state.selected.hp > 0) {
     const c = tileCenter(state.selected.x, state.selected.y);
@@ -111,19 +112,20 @@ export function drawBoard(ctx, state) {
       if (f.heightDiff > 0) chips.push([`▲ +${f.heightDiff}`, '#1e6a9e']);
       if (f.heightDiff < 0) chips.push([`▼ ${f.heightDiff}`, '#b03024']);
       if (f.cover) chips.push(['🛡 −' + f.cover, '#6a5138']);
-      ctx.font = `700 12px ${SANS}`; tabular(ctx);
-      // Vertical stack beside the target tile: never over HP bar/face.
-      let chipY = c.py - 8;
+      ctx.font = `700 11.5px ${SANS}`; tabular(ctx);
+      // Compact stack lifted up-left of the target: clear of the sluice
+      // label, the snail shell, HP bars and faces below it.
+      let chipY = c.py - 66;
       for (const [label, color] of chips) {
-        const cw = ctx.measureText(label).width + 18;
-        const chipX = Math.max(42, c.px - 52 - cw);
+        const cw = ctx.measureText(label).width + 13;
+        const chipX = Math.max(42, c.px - 128);
         ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=5; ctx.shadowOffsetY=2;
         ctx.fillStyle = color;
-        ctx.beginPath(); ctx.roundRect(chipX, chipY, cw, 21, 10); ctx.fill(); ctx.restore();
+        ctx.beginPath(); ctx.roundRect(chipX, chipY, cw, 19, 9); ctx.fill(); ctx.restore();
         ctx.strokeStyle = 'rgba(255,243,208,.95)'; ctx.lineWidth = 1.4; ctx.stroke();
         ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
-        ctx.fillText(label, chipX + cw / 2, chipY + 15);
-        chipY += 26;
+        ctx.fillText(label, chipX + cw / 2, chipY + 14);
+        chipY += 23;
       }
       ctx.textAlign = 'left';
     }
@@ -136,6 +138,93 @@ export function drawBoard(ctx, state) {
       ctx.lineTo(c.px + sx * r - sx * l, c.py + sy * r);
       ctx.stroke();
     }
+  }
+}
+
+// Dynamic flood weather: mist/spray particles thicken with the flood
+// level, light ripples run across the drowned rows, and a pulsing
+// warning frame + pill appear the round before the water climbs.
+function drawFloodWeather(ctx, state) {
+  const level = state.floodLevel || 0;
+  if (level <= 0) return;
+  const now = performance.now();
+  const bw = COLS * 72, bh = ROWS * 72;
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(BOARD.x, BOARD.y, bw, bh, 6); ctx.clip();
+  // Light ripples on flooded rows.
+  for (let y = 0; y < ROWS; y++) {
+    const height = ROWS - 1 - y;
+    if (height >= level) continue;
+    const py = BOARD.y + y * 72;
+    for (let i = 0; i < 7; i++) {
+      const phase = (now / 1400 + hash(i, y, 410)) % 1;
+      const cx = BOARD.x + 50 + hash(i, y, 411) * (bw - 100) + Math.sin(now / 900 + i) * 8;
+      const cy = py + 34 + hash(i, y, 412) * 30;
+      const r = 7 + phase * 30;
+      ctx.strokeStyle = `rgba(205,240,255,${.5 * (1 - phase)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.ellipse(cx, cy, r, r * .3, 0, 0, 7); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,238,180,${.32 * (1 - phase)})`;
+      ctx.beginPath(); ctx.ellipse(cx, cy, r * .62, r * .19, 0, 0, 7); ctx.stroke();
+    }
+  }
+  // Mist + spray particles, denser and faster as the flood climbs.
+  const count = 34 + level * 30;
+  for (let i = 0; i < count; i++) {
+    const speed = .018 + level * .008 + hash(i, 1, 420) * .02;
+    const fall = (hash(i, 2, 421) + now * speed / 1000) % 1;
+    const px = BOARD.x + hash(i, 3, 422) * bw + Math.sin(now / 700 + i * 1.7) * 9 - fall * 26;
+    const py = BOARD.y + fall * bh;
+    const nearWater = py > BOARD.y + bh - level * 72 - 90;
+    ctx.strokeStyle = nearWater ? 'rgba(190,232,255,.62)' : 'rgba(215,240,248,.34)';
+    ctx.lineWidth = nearWater ? 1.9 : 1.3;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 3.5, py + 8 + level * 2); ctx.stroke();
+    if (i % 4 === 0) {
+      ctx.fillStyle = 'rgba(225,246,255,.55)';
+      ctx.beginPath(); ctx.arc(px + 5, py + 3, 1.7, 0, 7); ctx.fill();
+    }
+  }
+  ctx.lineCap = 'butt';
+  // Low mist band hugging the waterline.
+  const wy = BOARD.y + bh - level * 72;
+  const mg = ctx.createLinearGradient(0, wy - 44, 0, wy + 26);
+  mg.addColorStop(0, 'rgba(205,238,250,0)');
+  mg.addColorStop(.65, `rgba(205,238,250,${.10 + level * .035})`);
+  mg.addColorStop(1, 'rgba(205,238,250,0)');
+  ctx.fillStyle = mg; ctx.fillRect(BOARD.x, wy - 44, bw, 70);
+  ctx.restore();
+
+  // Warning frame the round before the climb.
+  const risesNext = state.diff && (state.diff.floodEvery - state.floodClock) <= 1;
+  if (risesNext && !state.over) {
+    const pulse = .5 + .5 * Math.sin(now / 300);
+    ctx.save();
+    ctx.shadowColor = `rgba(64,180,255,${.55 + pulse * .4})`;
+    ctx.shadowBlur = 12 + pulse * 12;
+    ctx.strokeStyle = `rgba(110,205,255,${.72 + pulse * .28})`;
+    ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.roundRect(BOARD.x - 4, BOARD.y - 4, bw + 8, bh + 8, 9); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = `rgba(255,190,80,${.5 + pulse * .4})`; ctx.lineWidth = 1.6;
+    ctx.setLineDash([14, 10]); ctx.lineDashOffset = -now / 40;
+    ctx.beginPath(); ctx.roundRect(BOARD.x + 3, BOARD.y + 3, bw - 6, bh - 6, 6); ctx.stroke();
+    ctx.setLineDash([]);
+    const label = t('floodWarning');
+    ctx.font = `700 13px ${SANS}`; tabular(ctx);
+    const lw = ctx.measureText(label).width + 28;
+    const lx = BOARD.x + bw / 2 - lw / 2, ly = BOARD.y + 8;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 9; ctx.shadowOffsetY = 3;
+    const wg = ctx.createLinearGradient(lx, ly, lx, ly + 27);
+    wg.addColorStop(0, 'rgba(14,74,116,.96)'); wg.addColorStop(1, 'rgba(8,44,76,.96)');
+    ctx.fillStyle = wg;
+    ctx.beginPath(); ctx.roundRect(lx, ly, lw, 27, 13); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#eaf7ff'; ctx.textAlign = 'center';
+    ctx.fillText(label, lx + lw / 2, ly + 18.5);
+    ctx.textAlign = 'left';
   }
 }
 
@@ -275,6 +364,8 @@ function drawTile(ctx, state, x, y, danger, reach) {
     ctx.fillText(label, px + 36, py + 61);
   }
 
+  drawSpecialTileIcon(ctx, tile, px, py);
+
   if (danger.has(x + ',' + y) && state.phase === 'player') {
     const pulse = .5 + .5 * Math.sin(performance.now() / 420 + (x + y) * .7);
     ctx.fillStyle = `rgba(220,52,40,${.08 + pulse * .05})`; ctx.fillRect(px, py, 72, 72);
@@ -326,6 +417,75 @@ function drawTile(ctx, state, x, y, danger, reach) {
   const cliffShade = ctx.createLinearGradient(px, py + 72, px, py + 84);
   cliffShade.addColorStop(0,'rgba(8,18,8,.42)'); cliffShade.addColorStop(1,'rgba(8,18,8,0)');
   ctx.fillStyle = cliffShade; ctx.fillRect(px, py + 72, 72, 12);
+}
+
+// Recognisable-at-a-glance badge for special tiles, top-left corner:
+// shield = COVER (bund/scarecrow), gate = SLUICE, droplet = MUD +1.
+function drawSpecialTileIcon(ctx, tile, px, py) {
+  if (!['bund', 'scarecrow', 'sluice', 'mud'].includes(tile.kind)) return;
+  const cx = px + 15, cy = py + 15;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+  const g = ctx.createRadialGradient(cx - 3, cy - 4, 2, cx, cy, 12);
+  if (tile.kind === 'sluice') { g.addColorStop(0, '#2c7ab8'); g.addColorStop(1, '#123f63'); }
+  else if (tile.kind === 'mud') { g.addColorStop(0, '#8a5f34'); g.addColorStop(1, '#463014'); }
+  else { g.addColorStop(0, '#4c8a3e'); g.addColorStop(1, '#23471e'); }
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, 11.5, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,233,168,.95)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, 11.5, 0, 7); ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (tile.kind === 'mud') {
+    // Mud droplet with a splash crown.
+    ctx.fillStyle = '#f0d9ae';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 7.5);
+    ctx.quadraticCurveTo(cx + 5.6, cy + .5, cx + 4.6, cy + 3.6);
+    ctx.quadraticCurveTo(cx + 3.6, cy + 7, cx, cy + 7);
+    ctx.quadraticCurveTo(cx - 3.6, cy + 7, cx - 4.6, cy + 3.6);
+    ctx.quadraticCurveTo(cx - 5.6, cy + .5, cx, cy - 7.5);
+    ctx.fill();
+    ctx.fillStyle = '#7a5228';
+    ctx.beginPath(); ctx.ellipse(cx - 1.6, cy + 2.4, 1.7, 2.4, -.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#f0d9ae'; ctx.lineWidth = 1.6;
+    for (const dx of [-6.5, 0, 6.5]) {
+      ctx.beginPath(); ctx.moveTo(cx + dx, cy + 7.6); ctx.lineTo(cx + dx * 1.25, cy + 4.8); ctx.stroke();
+    }
+  } else if (tile.kind === 'sluice') {
+    // Gate: two posts, three planks, water arrow through the middle.
+    ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 6, cy - 7); ctx.lineTo(cx - 6, cy + 7);
+    ctx.moveTo(cx + 6, cy - 7); ctx.lineTo(cx + 6, cy + 7);
+    ctx.stroke();
+    ctx.fillStyle = '#d9b45b';
+    for (const dy of [-5.5, -1, 3.5]) ctx.fillRect(cx - 6, cy + dy, 12, 2.6);
+    ctx.strokeStyle = '#bfe8ff'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(cx - 3.5, cy + 6.8); ctx.lineTo(cx + 3.8, cy + 6.8); ctx.stroke();
+    ctx.fillStyle = '#bfe8ff';
+    ctx.beginPath();
+    ctx.moveTo(cx + 7.2, cy + 6.8); ctx.lineTo(cx + 3.4, cy + 4.7); ctx.lineTo(cx + 3.4, cy + 8.9);
+    ctx.closePath(); ctx.fill();
+  } else {
+    // Shield with a rice-leaf crest = cover.
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 7.5);
+    ctx.quadraticCurveTo(cx + 6.4, cy - 5.6, cx + 6.4, cy - 1);
+    ctx.quadraticCurveTo(cx + 6.4, cy + 4.6, cx, cy + 7.8);
+    ctx.quadraticCurveTo(cx - 6.4, cy + 4.6, cx - 6.4, cy - 1);
+    ctx.quadraticCurveTo(cx - 6.4, cy - 5.6, cx, cy - 7.5);
+    ctx.fill();
+    ctx.strokeStyle = '#2e6e34'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(cx, cy + 4.8); ctx.quadraticCurveTo(cx + .8, cy, cx, cy - 4.8); ctx.stroke();
+    ctx.fillStyle = '#2e6e34';
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(cx + s * 2.6, cy - 2.2, 1.5, 2.7, s * .55, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + s * 2.8, cy + 1.6, 1.4, 2.4, s * .55, 0, 7); ctx.fill();
+    }
+  }
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 
 // Per-tile micro detail, seeded by position so no two paddies repeat:
