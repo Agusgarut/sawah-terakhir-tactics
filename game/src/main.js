@@ -11,6 +11,7 @@ import { planEnemy } from './ai/enemy-scoring.js';
 import { applyFloodDrift, sluiceHeld, tileAt } from './depth/terrain-cover-height.js';
 import { bossPhase } from './season/campaign-and-boss.js';
 import { ABILITIES } from './data/classes-and-abilities.js';
+import { assetsReady } from './render/painted-assets.js';
 
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
@@ -251,3 +252,4 @@ if (shot === '1') {
   select(firstReady());
 }
 draw();
+assetsReady.then(draw);

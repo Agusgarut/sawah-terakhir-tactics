@@ -7,6 +7,8 @@
 import { COLS, ROWS, tileAt, waterDepth } from '../depth/terrain-cover-height.js';
 import { reachableTiles, dangerZone } from '../rules/move-and-range.js';
 import { telegraphIntents } from '../ai/enemy-scoring.js';
+import { drawBackdropImage, drawSprite } from './painted-assets.js';
+import { forecast } from '../rules/forecast-and-flanking.js';
 
 export const BOARD = { x: 36, y: 96, tile: 72 };
 export const tileCenter = (x, y) => ({
@@ -68,6 +70,17 @@ export function drawBoard(ctx, state) {
   }
   if (state.forecastTarget && state.forecastTarget.hp > 0) {
     const c = tileCenter(state.forecastTarget.x, state.forecastTarget.y);
+    if (state.selected) {
+      const f = forecast(state, state.selected, state.forecastTarget);
+      ctx.font = `700 34px ${SERIF}`; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(40,16,8,.92)'; ctx.lineWidth = 6;
+      ctx.strokeText('−' + f.dmg, c.px + 34, c.py - 66);
+      ctx.fillStyle = '#ffd76a'; ctx.fillText('−' + f.dmg, c.px + 34, c.py - 66);
+      ctx.font = `italic 700 12px ${SERIF}`;
+      ctx.strokeText(f.lethal ? 'lethal!' : f.hit + '% hit', c.px + 34, c.py - 50);
+      ctx.fillStyle = '#fff3d0'; ctx.fillText(f.lethal ? 'lethal!' : f.hit + '% hit', c.px + 34, c.py - 50);
+      ctx.textAlign = 'left';
+    }
     ctx.strokeStyle = '#ff5a4c'; ctx.lineWidth = 3.5;
     const r = 34, l = 14;
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -81,6 +94,10 @@ export function drawBoard(ctx, state) {
 }
 
 function drawBackdrop(ctx) {
+  if (drawBackdropImage(ctx)) {
+    ctx.fillStyle = 'rgba(18,28,34,.34)'; ctx.fillRect(0, 0, 1280, 800);
+    return;
+  }
   const grad = ctx.createLinearGradient(0, 0, 0, 800);
   grad.addColorStop(0, '#1d3a2c'); grad.addColorStop(.55, '#16301f'); grad.addColorStop(1, '#0e2115');
   ctx.fillStyle = grad; ctx.fillRect(0, 0, 1280, 800);
@@ -101,7 +118,7 @@ function drawTile(ctx, state, x, y, danger, reach) {
   const shelf = Math.min(8, Math.max(0, 8 - t.height));
   const g = ctx.createLinearGradient(px, py, px, py + 72);
   g.addColorStop(0, SHELF_TOP[shelf]); g.addColorStop(1, SHELF_BOT[shelf]);
-  ctx.fillStyle = g; ctx.fillRect(px, py, 72, 72);
+  ctx.save(); ctx.globalAlpha = .34; ctx.fillStyle = g; ctx.fillRect(px, py, 72, 72); ctx.restore();
   const tint = hash(x, y, 5);
   ctx.fillStyle = tint > .5 ? `rgba(255,246,180,${(tint - .5) * .16})` : `rgba(20,50,20,${(.5 - tint) * .18})`;
   ctx.fillRect(px, py, 72, 72);
@@ -152,10 +169,10 @@ function drawTile(ctx, state, x, y, danger, reach) {
   }
 
   if (danger.has(x + ',' + y) && state.phase === 'player') {
-    ctx.fillStyle = 'rgba(220,52,40,.27)'; ctx.fillRect(px, py, 72, 72);
+    ctx.fillStyle = 'rgba(220,52,40,.15)'; ctx.fillRect(px, py, 72, 72);
     ctx.save();
     ctx.beginPath(); ctx.rect(px, py, 72, 72); ctx.clip();
-    ctx.strokeStyle = 'rgba(255,90,70,.45)'; ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,90,70,.26)'; ctx.lineWidth = 3;
     for (let d = -72; d < 144; d += 18) {
       ctx.beginPath(); ctx.moveTo(px + d, py + 74); ctx.lineTo(px + d + 74, py - 2); ctx.stroke();
     }
@@ -187,6 +204,7 @@ function drawTile(ctx, state, x, y, danger, reach) {
 }
 
 function drawRice(ctx, x, y, px, py) {
+  ctx.save(); ctx.globalAlpha = .5;
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 4; i++) {
       const cx = px + 11 + i * 17 + (hash(x, y, row * 4 + i) - .5) * 6;
@@ -207,6 +225,7 @@ function drawRice(ctx, x, y, px, py) {
     }
   }
   ctx.lineCap = 'butt';
+  ctx.restore();
 }
 
 function drawMud(ctx, x, y, px, py) {
@@ -319,7 +338,8 @@ function drawSluice(ctx, px, py) {
 }
 
 function drawIntents(ctx, state) {
-  for (const { enemy, plan } of telegraphIntents(state)) {
+  let intentIdx = 0;
+  for (const { enemy, plan } of telegraphIntents(state)) { intentIdx++;
     if (!plan || plan.pinned) continue;
     const a = tileCenter(enemy.x, enemy.y), b = tileCenter(plan.spot.x, plan.spot.y);
     if (a.px !== b.px || a.py !== b.py) {
@@ -337,6 +357,24 @@ function drawIntents(ctx, state) {
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(255,84,66,.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(b.px, b.py + 4, 15, 0, 7); ctx.stroke();
+    }
+    // Cream intent label: name + distance + what it is about to do.
+    if (plan.target) {
+      const dist = Math.abs(enemy.x - (plan.target?.x ?? enemy.x)) + Math.abs(enemy.y - (plan.target?.y ?? enemy.y));
+      const label = `${enemy.name.toUpperCase()} ${dist} petak`;
+      const sub = plan.target ? `menyerang ${plan.target.name}` : 'mendekat';
+      ctx.font = `700 11px ${SANS}`;
+      const lw = Math.max(ctx.measureText(label).width, ctx.measureText(sub).width) + 16;
+      const lx = Math.min(900 - lw, Math.max(40, a.px - lw / 2)), ly = Math.max(96, a.py - 100 - (intentIdx % 3) * 34);
+      ctx.fillStyle = 'rgba(250,243,220,.96)';
+      ctx.beginPath(); ctx.roundRect(lx, ly, lw, 32, 4); ctx.fill();
+      ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#8a2a1e'; ctx.fillRect(lx, ly, 4, 32);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#33241a'; ctx.fillText(label, lx + lw / 2 + 2, ly + 14);
+      ctx.font = `italic 10.5px ${SERIF}`; ctx.fillStyle = '#6a4a30';
+      ctx.fillText(sub, lx + lw / 2 + 2, ly + 27);
+      ctx.textAlign = 'left';
     }
     if (plan.target) {
       const t = tileCenter(plan.target.x, plan.target.y);
@@ -363,12 +401,15 @@ export function drawUnitAt(ctx, u, px, py, s = 1) {
   ctx.strokeStyle = u.side === 'player' ? 'rgba(255,230,140,.95)' : 'rgba(255,96,78,.95)';
   ctx.lineWidth = 2.6;
   ctx.beginPath(); ctx.ellipse(px, py + 26 * s, 24 * s, 8 * s, 0, 0, 7); ctx.stroke();
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.scale(s, s);
-  if (u.side === 'player') drawFarmer(ctx, u);
-  else drawPest(ctx, u);
-  ctx.restore();
+  const painted = drawSprite(ctx, u.cls, px, py + 30 * s, (u.boss ? 148 : 122) * s);
+  if (!painted) {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(s, s);
+    if (u.side === 'player') drawFarmer(ctx, u);
+    else drawPest(ctx, u);
+    ctx.restore();
+  }
   if (u.acted && u.side === 'player') {
     ctx.fillStyle = 'rgba(16,26,16,.42)';
     ctx.beginPath(); ctx.arc(px, py - 2, 30 * s, 0, 7); ctx.fill();
