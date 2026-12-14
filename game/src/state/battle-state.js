@@ -37,8 +37,8 @@ export function newBattle(missionId = 1, difficulty = 'normal') {
     floodLevel: mission.floodStart,
     floodClock: 0,
     selected: null, forecastTarget: null, hover: null,
-    showDanger: true, showIntent: false, campaign: false,
-    log: [`${mission.name} — ${mission.objective}`],
+    showDanger: true, showIntent: false, campaign: false, menu: true,
+    log: [`${mission.name} — good luck, farmers.`],
     over: null,
   };
 }

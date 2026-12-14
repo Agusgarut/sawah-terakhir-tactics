@@ -1,164 +1,623 @@
-// HUD: title bar with the flood clock, turn-order rail, selected unit card
-// with abilities, the combat forecast panel, mission objective, log, and
-// the campaign map overlay with all six missions and the boss.
+// HUD, title menu and campaign map. Typography is deliberate: a serif
+// display face (Georgia / Liberation Serif) for titles and names, a clean
+// sans (Liberation Sans) for numbers, labels and body text — every label
+// sized to stay readable at screenshot scale. Panels are dark lacquered
+// wood with double gold trim, matching the terrace board.
 
-import { ABILITIES, CLASSES } from '../data/classes-and-abilities.js';
+import { ABILITIES, CLASSES, ENEMIES } from '../data/classes-and-abilities.js';
 import { MISSIONS } from '../season/campaign-and-boss.js';
 import { turnOrder } from '../rules/move-and-range.js';
 import { forecast } from '../rules/forecast-and-flanking.js';
+import { drawUnitAt, shade, SANS, SERIF } from './board-and-units.js';
+
+const GOLD = '#d9b45b', GOLD_L = '#ffe9a8', CREAM = '#f4e3ac';
+const INK = '#eef4e2', MUTED = '#b9d3a6', SKY = '#8fd0ff', RED = '#ff8a7a';
 
 function panel(ctx, x, y, w, h, title) {
-  ctx.fillStyle = 'rgba(18,36,26,.92)';
-  ctx.strokeStyle = '#d9b45b'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, 'rgba(30,52,38,.96)');
+  g.addColorStop(1, 'rgba(16,32,22,.97)');
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
+  ctx.strokeStyle = 'rgba(217,180,91,.35)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x + 4, y + 4, w - 8, h - 8, 7); ctx.stroke();
   if (title) {
-    ctx.fillStyle = '#d9b45b'; ctx.font = 'bold 14px Georgia'; ctx.textAlign = 'left';
-    ctx.fillText(title, x + 12, y + 22);
+    ctx.fillStyle = GOLD_L;
+    ctx.font = `700 13px ${SANS}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(spaced(title), x + 14, y + 24);
+    ctx.strokeStyle = 'rgba(217,180,91,.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + 14, y + 31); ctx.lineTo(x + w - 14, y + 31); ctx.stroke();
   }
 }
 
-export function drawHud(ctx, state) {
-  // title bar
-  ctx.fillStyle = 'rgba(14,28,20,.94)'; ctx.fillRect(0, 0, 1280, 84);
-  ctx.strokeStyle = '#d9b45b'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(0, 84); ctx.lineTo(1280, 84); ctx.stroke();
-  ctx.fillStyle = '#f4e3ac'; ctx.font = 'bold 34px Georgia'; ctx.textAlign = 'left';
-  ctx.fillText('SAWAH TERAKHIR', 36, 42);
-  ctx.font = 'italic 16px Georgia'; ctx.fillStyle = '#bcd8ae';
-  ctx.fillText('Terrace tactics — the flood climbs one shelf at a time. Wrong tile, swept away.', 36, 68);
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#f4e3ac'; ctx.font = 'bold 20px Georgia';
-  ctx.fillText(`Mission ${state.mission.id}/6 · ${state.mission.name}`, 1244, 34);
-  ctx.font = 'bold 17px Georgia'; ctx.fillStyle = '#8fd0ff';
-  const next = state.diff.floodEvery - state.floodClock;
-  ctx.fillText(`Round ${state.round} · Flood level ${state.floodLevel} · rises in ${next} round${next > 1 ? 's' : ''} · ${state.diff.name}`, 1244, 62);
-  ctx.textAlign = 'left';
+function spaced(s) { return s.split('').join(' '); }
 
+function chip(ctx, x, y, w, label, value, color = INK) {
+  ctx.fillStyle = 'rgba(10,22,14,.75)';
+  ctx.beginPath(); ctx.roundRect(x, y, w, 34, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(217,180,91,.45)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = MUTED; ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
+  ctx.fillText(spaced(label), x + w / 2, y + 13);
+  ctx.fillStyle = color; ctx.font = `700 16px ${SANS}`;
+  ctx.fillText(String(value), x + w / 2, y + 29);
+  ctx.textAlign = 'left';
+}
+
+export function drawHud(ctx, state) {
+  if (state.menu) { drawMenu(ctx, state); return; }
+  drawTitleBar(ctx, state);
   drawTurnRail(ctx, state);
   drawSidePanel(ctx, state);
   if (state.campaign) drawCampaign(ctx, state);
   if (state.over) drawEnd(ctx, state);
 }
 
+function drawTitleBar(ctx, state) {
+  const g = ctx.createLinearGradient(0, 0, 0, 84);
+  g.addColorStop(0, '#1e3d2a'); g.addColorStop(1, '#12261a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 84);
+  ctx.fillStyle = GOLD; ctx.fillRect(0, 82, 1280, 2.4);
+  ctx.fillStyle = 'rgba(217,180,91,.4)'; ctx.fillRect(0, 78, 1280, 1.2);
+  // Rice-grain emblem.
+  ctx.save(); ctx.translate(48, 42);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 20); ctx.quadraticCurveTo(2, 0, 0, -20); ctx.stroke();
+  ctx.fillStyle = GOLD_L;
+  for (let i = 0; i < 5; i++) {
+    const yy = -16 + i * 8;
+    ctx.beginPath(); ctx.ellipse(-6.5, yy, 3.2, 6, -.6, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(6.5, yy, 3.2, 6, .6, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = CREAM; ctx.font = `700 33px ${SERIF}`;
+  ctx.fillText('SAWAH TERAKHIR', 76, 43);
+  ctx.font = `italic 15.5px ${SERIF}`; ctx.fillStyle = MUTED;
+  ctx.fillText('Terrace tactics — the flood climbs one shelf at a time. Wrong tile, swept away.', 78, 68);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = CREAM; ctx.font = `700 20px ${SERIF}`;
+  ctx.fillText(`Mission ${state.mission.id}/6 · ${state.mission.name}`, 1246, 34);
+  const next = state.diff.floodEvery - state.floodClock;
+  ctx.font = `700 15.5px ${SANS}`; ctx.fillStyle = SKY;
+  ctx.fillText(`ROUND ${state.round}   ·   FLOOD LEVEL ${state.floodLevel}   ·   RISES IN ${next} ROUND${next > 1 ? 'S' : ''}   ·   ${state.diff.name.toUpperCase()}`, 1246, 60);
+  // Flood gauge: nine shelf pips.
+  for (let i = 0; i < 9; i++) {
+    const gx = 1246 - (9 - i) * 17;
+    ctx.fillStyle = i < state.floodLevel ? '#3f9ad8' : 'rgba(120,160,140,.35)';
+    ctx.beginPath(); ctx.roundRect(gx, 66, 13, 8, 2.5); ctx.fill();
+    if (i < state.floodLevel) {
+      ctx.fillStyle = 'rgba(220,245,255,.85)'; ctx.fillRect(gx + 1.5, 67.4, 10, 2);
+    }
+  }
+  ctx.textAlign = 'left';
+}
+
 function drawTurnRail(ctx, state) {
-  panel(ctx, 930, 96, 314, 64, 'TURN ORDER');
+  const x = 930, w = 314;
+  panel(ctx, x, 96, w, 76, 'Turn order');
   const order = turnOrder(state).slice(0, 9);
   order.forEach((u, i) => {
-    const cx = 958 + i * 33, cy = 138;
-    ctx.fillStyle = u.color;
-    ctx.strokeStyle = u.side === 'player' ? '#fff3cf' : '#ff8a7a'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, 7); ctx.fill(); ctx.stroke();
-    if (u.acted) { ctx.fillStyle = 'rgba(10,16,10,.55)'; ctx.beginPath(); ctx.arc(cx, cy, 14, 0, 7); ctx.fill(); }
-    ctx.fillStyle = u.side === 'player' ? '#20301c' : '#fff0e8';
-    ctx.font = 'bold 14px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText(u.glyph, cx, cy + 5);
+    const cx = x + 30 + i * 33.5, cy = 140;
+    ctx.fillStyle = 'rgba(10,22,14,.8)';
+    ctx.beginPath(); ctx.arc(cx, cy, 15.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = u.side === 'player' ? GOLD_L : RED; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, 7); ctx.clip();
+    const mini = { ...u, hp: u.maxHp, acted: false, marked: false, pinned: false, burn: 0 };
+    ctx.translate(cx, cy + 12); ctx.scale(.52, .52); ctx.translate(-cx, -(cy + 12));
+    drawUnitAt(ctx, mini, cx, cy + 12, 1);
+    ctx.restore();
+    if (u.acted) {
+      ctx.fillStyle = 'rgba(10,16,10,.62)';
+      ctx.beginPath(); ctx.arc(cx, cy, 15.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `700 13px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText('✓', cx, cy + 4.5);
+    }
+    ctx.fillStyle = MUTED; ctx.font = `700 9px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(String(u.spd), cx, cy + 27);
   });
   ctx.textAlign = 'left';
 }
 
 function drawSidePanel(ctx, state) {
   const x = 930, w = 314;
-  panel(ctx, x, 170, w, 118, 'OBJECTIVE');
-  ctx.fillStyle = '#e8f2dc'; ctx.font = '15px Georgia';
-  wrap(ctx, state.mission.objective, x + 12, 214, w - 24, 19);
-  ctx.fillStyle = '#ffd2cc'; ctx.font = 'bold 14px Georgia';
+  panel(ctx, x, 182, w, 104, 'Objective');
+  ctx.fillStyle = INK; ctx.font = `15px ${SANS}`;
+  wrap(ctx, state.mission.objective, x + 14, 228, w - 28, 20);
   const foes = state.units.filter(u => u.side === 'enemy' && u.hp > 0).length;
-  ctx.fillText(`Pests left: ${foes} · Red wash = enemy danger zone`, x + 12, 276);
+  const farmers = state.units.filter(u => u.side === 'player' && u.hp > 0).length;
+  ctx.fillStyle = RED; ctx.font = `700 13.5px ${SANS}`;
+  ctx.fillText(`Pests left ${foes}`, x + 14, 274);
+  ctx.fillStyle = GOLD_L;
+  ctx.fillText(`Farmers ${farmers}`, x + 118, 274);
+  ctx.fillStyle = MUTED; ctx.font = `12.5px ${SANS}`;
+  ctx.fillText('red hatch = danger', x + 196, 274);
 
   const sel = state.selected;
-  panel(ctx, x, 298, w, 196, sel ? sel.name.toUpperCase() : 'SELECT A FARMER');
+  panel(ctx, x, 296, w, 204, sel ? sel.name : 'Select a farmer');
   if (sel) {
-    ctx.fillStyle = sel.color;
-    ctx.beginPath(); ctx.arc(x + 40, 348, 24, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#fff3cf'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = '#20301c'; ctx.font = 'bold 24px Georgia'; ctx.textAlign = 'center';
-    ctx.fillText(sel.glyph, x + 40, 357); ctx.textAlign = 'left';
-    ctx.fillStyle = '#e8f2dc'; ctx.font = 'bold 16px Georgia';
-    ctx.fillText(`HP ${sel.hp}/${sel.maxHp} · Move ${sel.move} · Range ${sel.range}`, x + 78, 340);
-    ctx.font = '15px Georgia';
-    ctx.fillText(`ATK ${sel.atk} · DEF ${sel.def} · SPD ${sel.spd}${sel.moved ? ' · moved' : ''}${sel.acted ? ' · acted' : ''}`, x + 78, 364);
-    ctx.fillStyle = '#bcd8ae'; ctx.font = 'italic 13px Georgia';
-    wrap(ctx, CLASSES[sel.cls]?.blurb || '', x + 12, 392, w - 24, 16);
+    // Portrait medallion with the real sprite.
+    const pg = ctx.createRadialGradient(x + 46, 350, 6, x + 46, 356, 36);
+    pg.addColorStop(0, shade(sel.color, 46)); pg.addColorStop(1, shade(sel.color, -58));
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(x + 46, 356, 32, 0, 7); ctx.fill();
+    ctx.strokeStyle = GOLD_L; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x + 46, 356, 30.4, 0, 7); ctx.clip();
+    drawUnitAt(ctx, { ...sel, hp: sel.maxHp, acted: false }, x + 46, 363, .88);
+    ctx.restore();
+    // HP bar beside portrait.
+    ctx.fillStyle = INK; ctx.font = `700 17px ${SANS}`;
+    ctx.fillText(`HP ${sel.hp} / ${sel.maxHp}`, x + 92, 338);
+    const frac = Math.max(0, sel.hp / sel.maxHp);
+    ctx.fillStyle = 'rgba(8,16,10,.85)';
+    ctx.beginPath(); ctx.roundRect(x + 92, 346, 196, 12, 5); ctx.fill();
+    const hg = ctx.createLinearGradient(x + 92, 0, x + 288, 0);
+    hg.addColorStop(0, frac > .35 ? '#5ec94e' : '#d63a2a');
+    hg.addColorStop(1, frac > .35 ? '#a5e86a' : '#ff8a5a');
+    ctx.fillStyle = hg;
+    if (frac > 0) { ctx.beginPath(); ctx.roundRect(x + 93, 347, 194 * frac, 10, 4); ctx.fill(); }
+    ctx.fillStyle = MUTED; ctx.font = `italic 12.5px ${SERIF}`;
+    wrap(ctx, CLASSES[sel.cls]?.blurb || '', x + 92, 376, w - 106, 15.5, 2);
+    // Stat chips.
+    const chips = [['MOVE', sel.move], ['RANGE', sel.range], ['ATK', sel.atk], ['DEF', sel.def], ['SPD', sel.spd]];
+    chips.forEach(([label, value], i) => chip(ctx, x + 14 + i * 58.6, 392, 53, label, value));
+    // Ability cards.
     sel.abilities.forEach((id, i) => {
       const ab = ABILITIES[id], cd = sel.cooldowns[id] || 0;
-      const by = 424 + i * 32;
-      ctx.fillStyle = cd ? 'rgba(70,80,70,.8)' : 'rgba(58,92,52,.95)';
-      ctx.strokeStyle = '#d9b45b'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(x + 12, by - 18, w - 24, 28, 5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff3cf'; ctx.font = 'bold 12.5px Georgia';
-      const label = `${i + 1}. ${ab.name}${cd ? ` (cd ${cd})` : ''} — ${ab.text}`;
-      ctx.fillText(label.length > 52 ? label.slice(0, 51) + '…' : label, x + 20, by + 2);
+      const by = 434 + i * 33;
+      const ag = ctx.createLinearGradient(x + 14, by, x + 14, by + 29);
+      if (cd) { ag.addColorStop(0, 'rgba(64,74,64,.9)'); ag.addColorStop(1, 'rgba(44,54,44,.9)'); }
+      else { ag.addColorStop(0, 'rgba(74,116,58,.97)'); ag.addColorStop(1, 'rgba(48,84,40,.97)'); }
+      ctx.fillStyle = ag;
+      ctx.beginPath(); ctx.roundRect(x + 14, by, w - 28, 29, 6); ctx.fill();
+      ctx.strokeStyle = cd ? 'rgba(160,170,160,.5)' : GOLD; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = cd ? '#9aa89a' : '#1c2a18';
+      ctx.beginPath(); ctx.roundRect(x + 20, by + 5, 19, 19, 4); ctx.fill();
+      ctx.fillStyle = cd ? '#e8eee8' : GOLD_L;
+      ctx.font = `700 13px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), x + 29.5, by + 19.4);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff6da'; ctx.font = `700 13.5px ${SANS}`;
+      ctx.fillText(ab.name + (cd ? `  ·  cooldown ${cd}` : ''), x + 46, by + 13.4);
+      ctx.fillStyle = 'rgba(238,244,226,.92)'; ctx.font = `11.8px ${SANS}`;
+      ctx.fillText(fit(ctx, ab.text, w - 82), x + 46, by + 25.6);
     });
   } else {
-    ctx.fillStyle = '#bcd8ae'; ctx.font = '15px Georgia';
-    wrap(ctx, 'Click a farmer. Yellow tiles are move range. Click a pest to preview the forecast, click again to strike. E ends the turn; the flood clock never waits.', x + 12, 344, w - 24, 20);
+    ctx.fillStyle = MUTED; ctx.font = `14.5px ${SANS}`;
+    wrap(ctx, 'Click a farmer. Gold tiles are move range, red hatch is the pest danger zone. Click a pest to preview the forecast, click again to strike. The flood clock never waits.',
+      x + 14, 344, w - 28, 20, 6);
   }
 
-  // forecast or log
   if (sel && state.forecastTarget && state.forecastTarget.hp > 0) {
-    const t = state.forecastTarget, f = forecast(state, sel, t);
-    panel(ctx, x, 504, w, 150, 'COMBAT FORECAST');
-    ctx.fillStyle = '#fff3cf'; ctx.font = 'bold 17px Georgia';
-    ctx.fillText(`${sel.name} → ${t.name}`, x + 12, 552);
-    ctx.font = 'bold 22px Georgia'; ctx.fillStyle = f.lethal ? '#ff8a7a' : '#ffe678';
-    ctx.fillText(`${f.dmg} damage · ${f.hit}% hit${f.lethal ? ' · LETHAL' : ''}`, x + 12, 582);
-    ctx.font = '15px Georgia'; ctx.fillStyle = '#e8f2dc';
-    ctx.fillText(f.canCounter ? `Counter: ${f.counter} damage back` : 'No counterattack', x + 12, 606);
-    ctx.fillStyle = '#bcd8ae'; ctx.font = 'italic 14px Georgia';
-    wrap(ctx, f.reasons.length ? f.reasons.join(' · ') : 'Clean ground, no modifiers.', x + 12, 628, w - 24, 17);
+    drawForecast(ctx, state, sel, x, w);
   } else {
-    panel(ctx, x, 504, w, 150, 'FIELD LOG');
-    ctx.fillStyle = '#e8f2dc'; ctx.font = '13.5px Georgia';
-    state.log.slice(0, 6).forEach((line, i) => wrap(ctx, '• ' + line, x + 12, 548 + i * 18, w - 24, 16, 1));
+    panel(ctx, x, 510, w, 144, 'Field log');
+    ctx.font = `13px ${SANS}`;
+    state.log.slice(0, 6).forEach((line, i) => {
+      ctx.fillStyle = GOLD; ctx.fillText('▸', x + 14, 552 + i * 17.5);
+      ctx.fillStyle = INK;
+      ctx.fillText(fit(ctx, line, w - 46), x + 30, 552 + i * 17.5);
+    });
   }
 
-  // end turn button
-  ctx.fillStyle = state.phase === 'player' ? '#b8892e' : '#4a5a4a';
-  ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, 664, w, 52, 8); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#1c2a18'; ctx.font = 'bold 22px Georgia'; ctx.textAlign = 'center';
-  ctx.fillText(state.phase === 'player' ? 'END TURN  (E)' : 'PESTS ARE MOVING…', x + w / 2, 698);
+  // End turn button.
+  const active = state.phase === 'player' && !state.over;
+  const bg = ctx.createLinearGradient(x, 664, x, 718);
+  if (active) { bg.addColorStop(0, '#e0aa3e'); bg.addColorStop(.5, '#c08c26'); bg.addColorStop(1, '#96690f'); }
+  else { bg.addColorStop(0, '#4a5a4a'); bg.addColorStop(1, '#33402f'); }
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.roundRect(x, 664, w, 54, 10); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = active ? '#ffe678' : 'rgba(200,210,200,.4)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, 664, w, 54, 10); ctx.stroke();
+  ctx.fillStyle = active ? '#241806' : '#c8d4c2';
+  ctx.font = `700 22px ${SERIF}`; ctx.textAlign = 'center';
+  ctx.fillText(active ? 'END TURN  (E)' : 'PESTS ARE MOVING…', x + w / 2, 699);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#9fc48e'; ctx.font = '13px Georgia';
-  ctx.fillText('C campaign · D danger · I intent arrows · R restart', x + 4, 740);
+  ctx.fillStyle = MUTED; ctx.font = `12.5px ${SANS}`;
+  ctx.fillText('C campaign · D danger · I intent · R restart · Tab next', x + 6, 742);
 }
 
+function drawForecast(ctx, state, sel, x, w) {
+  const t = state.forecastTarget, f = forecast(state, sel, t);
+  panel(ctx, x, 510, w, 144, 'Combat forecast');
+  // Attacker vs target mini portraits.
+  for (const [u, cx] of [[sel, x + 40], [t, x + w - 40]]) {
+    ctx.fillStyle = 'rgba(10,22,14,.85)';
+    ctx.beginPath(); ctx.arc(cx, 560, 25, 0, 7); ctx.fill();
+    ctx.strokeStyle = u.side === 'player' ? GOLD_L : RED; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, 560, 23.4, 0, 7); ctx.clip();
+    drawUnitAt(ctx, { ...u, acted: false }, cx, 566, .68);
+    ctx.restore();
+  }
+  ctx.fillStyle = INK; ctx.font = `700 11.5px ${SANS}`; ctx.textAlign = 'center';
+  ctx.fillText(fit(ctx, sel.name, 76), x + 40, 598);
+  ctx.fillText(fit(ctx, t.name, 76), x + w - 40, 598);
+  ctx.fillStyle = RED; ctx.font = `700 19px ${SERIF}`;
+  ctx.fillText('VS', x + w / 2, 552);
+  ctx.fillStyle = f.lethal ? RED : '#ffe678';
+  ctx.font = `700 25px ${SANS}`;
+  ctx.fillText(`${f.dmg} DMG · ${f.hit}%`, x + w / 2, 580);
+  ctx.fillStyle = INK; ctx.font = `700 13px ${SANS}`;
+  ctx.fillText(f.lethal ? 'LETHAL!' :
+    f.canCounter ? `Counter ${f.counter} back` : 'No counter',
+    x + w / 2, 598);
+  ctx.fillStyle = MUTED; ctx.font = `italic 12.8px ${SERIF}`;
+  ctx.fillText(fit(ctx, (f.reasons.length ? f.reasons.join('  ·  ') : 'Clean ground') + '  ·  click again to strike', w - 30), x + w / 2, 620);
+  // Target HP after the hit.
+  const after = Math.max(0, t.hp - f.dmg);
+  ctx.fillStyle = 'rgba(8,16,10,.85)';
+  ctx.beginPath(); ctx.roundRect(x + 70, 632, w - 140, 11, 5); ctx.fill();
+  ctx.fillStyle = '#d63a2a';
+  if (t.hp > 0) { ctx.beginPath(); ctx.roundRect(x + 71, 633, (w - 142) * (t.hp / t.maxHp), 9, 4); ctx.fill(); }
+  ctx.fillStyle = '#a5e86a';
+  if (after > 0) { ctx.beginPath(); ctx.roundRect(x + 71, 633, (w - 142) * (after / t.maxHp), 9, 4); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.font = `700 10px ${SANS}`;
+  ctx.fillText(`${t.hp} → ${after} HP`, x + w / 2, 641);
+  ctx.textAlign = 'left';
+}
+
+// ------------------------------------------------------------- campaign
+
 function drawCampaign(ctx, state) {
-  ctx.fillStyle = 'rgba(8,18,12,.88)'; ctx.fillRect(0, 84, 1280, 716);
-  ctx.fillStyle = '#f4e3ac'; ctx.font = 'bold 40px Georgia'; ctx.textAlign = 'center';
-  ctx.fillText('CAMPAIGN — UP THE TERRACES', 640, 150);
-  ctx.font = 'italic 18px Georgia'; ctx.fillStyle = '#bcd8ae';
-  ctx.fillText('Six missions. The flood starts higher every time. Click a mission to play it.', 640, 182);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 84, 1280, 716); ctx.clip();
+  drawTerraceScene(ctx, .82);
+  ctx.restore();
+  ctx.fillStyle = 'rgba(8,20,13,.90)'; ctx.fillRect(0, 84, 1280, 716);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CREAM; ctx.font = `700 42px ${SERIF}`;
+  ctx.fillText('CAMPAIGN — UP THE TERRACES', 640, 142);
+  ctx.fillStyle = MUTED; ctx.font = `italic 17px ${SERIF}`;
+  ctx.fillText('Six missions. The flood starts higher every time. Click a mission to play it.', 640, 172);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(430, 188); ctx.lineTo(850, 188); ctx.stroke();
+  ctx.fillStyle = GOLD;
+  ctx.beginPath(); ctx.arc(640, 188, 4.4, 0, 7); ctx.fill();
+
   MISSIONS.forEach((m, i) => {
-    const cx = 150 + (i % 3) * 350, cy = 230 + Math.floor(i / 3) * 230;
-    panel(ctx, cx, cy, 320, 200, `MISSION ${m.id}${m.boss ? ' · BOSS' : ''}`);
-    ctx.fillStyle = m.boss ? '#ff8a7a' : '#fff3cf'; ctx.font = 'bold 25px Georgia';
-    ctx.fillText(m.name, cx + 16, cy + 58);
-    ctx.font = 'italic 16px Georgia'; ctx.fillStyle = '#bcd8ae';
-    ctx.fillText(m.sub, cx + 16, cy + 84);
-    ctx.font = '14.5px Georgia'; ctx.fillStyle = '#e8f2dc';
-    wrap(ctx, m.objective, cx + 16, cy + 112, 288, 18);
-    ctx.fillStyle = '#8fd0ff'; ctx.font = 'bold 14px Georgia';
-    ctx.fillText(`Party ${m.party.length} · Pests ${m.foes.length} · Flood starts ${m.floodStart}`, cx + 16, cy + 182);
+    const cx = 56 + (i % 3) * 404, cy = 212 + Math.floor(i / 3) * 252, cw = 364, ch = 228;
+    panel(ctx, cx, cy, cw, ch, `Mission ${m.id}${m.boss ? ' · Boss finale' : ''}`);
+    // Mini terrace strip art.
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(cx + 14, cy + 40, cw - 28, 54, 6); ctx.clip();
+    for (let band = 0; band < 5; band++) {
+      const by = cy + 40 + band * 11;
+      const greens = ['#9dc356', '#88b34b', '#72a040', '#5c8c31', '#49742a'];
+      ctx.fillStyle = greens[band];
+      ctx.fillRect(cx + 14, by, cw - 28, 11);
+      ctx.fillStyle = band >= 4 - m.floodStart ? 'rgba(52,140,210,.72)' : 'rgba(190,230,255,.22)';
+      ctx.fillRect(cx + 14, by + 5, cw - 28, 6);
+      ctx.fillStyle = '#6e522c'; ctx.fillRect(cx + 14, by + 9.4, cw - 28, 1.8);
+    }
+    // Party + pest sprites on the strip.
+    m.party.forEach((cls, j) => {
+      const base = CLASSES[cls];
+      drawUnitAt(ctx, { side: 'player', cls, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp },
+        cx + 52 + j * 44, cy + 69, .46);
+    });
+    m.foes.slice(0, 4).forEach(([kind], j) => {
+      const base = ENEMIES[kind];
+      drawUnitAt(ctx, { side: 'enemy', cls: kind, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp, boss: !!base.boss },
+        cx + cw - 52 - j * 44, cy + 69, kind === 'bandar' ? .54 : .46);
+    });
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(217,180,91,.55)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(cx + 14, cy + 40, cw - 28, 54, 6); ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = m.boss ? RED : '#fff3cf'; ctx.font = `700 25px ${SERIF}`;
+    ctx.fillText(m.name, cx + 16, cy + 128);
+    const nameW = ctx.measureText(m.name).width;
+    ctx.fillStyle = MUTED; ctx.font = `italic 15px ${SERIF}`;
+    ctx.fillText(fit(ctx, '· ' + m.sub, cw - 40 - nameW), cx + 24 + nameW, cy + 128);
+    ctx.fillStyle = INK; ctx.font = `14px ${SANS}`;
+    wrap(ctx, m.objective, cx + 16, cy + 152, cw - 32, 18.5, 2);
+    const stats = [[`${m.party.length}`, 'FARMERS'], [`${m.foes.length}`, 'PESTS'], [`▲${m.floodStart}`, 'FLOOD']];
+    stats.forEach(([v, l], j) => chip(ctx, cx + 16 + j * 84, cy + 182, 76, l, v, j === 2 ? SKY : INK));
+    ctx.fillStyle = m.boss ? RED : GOLD_L; ctx.font = `700 14px ${SANS}`;
+    ctx.fillText(m.boss ? '★ BOSS' : '▶ PLAY', cx + 282, cy + 204);
     if (state.mission.id === m.id) {
-      ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.roundRect(cx - 4, cy - 4, 328, 208, 10); ctx.stroke();
+      ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3.6;
+      ctx.beginPath(); ctx.roundRect(cx - 4, cy - 4, cw + 8, ch + 8, 12); ctx.stroke();
+      ctx.fillStyle = '#ffe678'; ctx.font = `700 12px ${SANS}`;
+      ctx.fillText('CURRENT', cx + cw - 76, cy + 24);
     }
   });
+  ctx.textAlign = 'center';
+  ctx.fillStyle = MUTED; ctx.font = `13px ${SANS}`;
+  ctx.fillText('Difficulty: Santai · Normal · Banjir!   —   press C or click outside a card to return', 640, 752);
   ctx.textAlign = 'left';
+}
+
+// ----------------------------------------------------------------- menu
+
+export function drawMenu(ctx, state) {
+  drawTerraceScene(ctx, 1);
+  // Vignette for legibility.
+  const vg = ctx.createLinearGradient(0, 0, 1280, 0);
+  vg.addColorStop(0, 'rgba(8,20,13,.72)');
+  vg.addColorStop(.52, 'rgba(8,20,13,.30)');
+  vg.addColorStop(1, 'rgba(8,20,13,.55)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, 1280, 800);
+
+  // Title block, top-left.
+  ctx.textAlign = 'left';
+  ctx.fillStyle = GOLD_L; ctx.font = `700 15px ${SANS}`;
+  ctx.fillText(spaced('TERRACE TACTICS'), 64, 92);
+  ctx.font = `700 76px ${SERIF}`;
+  ctx.strokeStyle = 'rgba(40,26,8,.9)'; ctx.lineWidth = 7;
+  ctx.strokeText('SAWAH', 60, 168);
+  ctx.strokeText('TERAKHIR', 60, 244);
+  const tg = ctx.createLinearGradient(0, 100, 0, 250);
+  tg.addColorStop(0, '#fff3cf'); tg.addColorStop(.55, '#f0d488'); tg.addColorStop(1, '#c99a3e');
+  ctx.fillStyle = tg;
+  ctx.fillText('SAWAH', 60, 168);
+  ctx.fillText('TERAKHIR', 60, 244);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(64, 268); ctx.lineTo(470, 268); ctx.stroke();
+  ctx.fillStyle = GOLD;
+  ctx.beginPath(); ctx.arc(64, 268, 4.4, 0, 7); ctx.arc(470, 268, 4.4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f2f6e4'; ctx.font = `italic 19px ${SERIF}`;
+  wrap(ctx, 'The flood climbs one terrace at a time. Hold the sluice gates, flank the pests, and save the last paddy.',
+    64, 300, 440, 26, 3);
+
+  // Menu buttons.
+  const buttons = [
+    ['▶  MULAI CAMPAIGN', '6 missions up the terraces', true],
+    ['⚔  MISI 1 · PETAK PERTAMA', 'Drive off the first wereng swarm', false],
+    ['☰  PILIH MISI', 'Campaign map · boss finale', false],
+    ['?  CARA BERMAIN', 'Move, forecast, flank, flood clock', false],
+  ];
+  buttons.forEach(([label, sub, primary], i) => {
+    const bx = 64, by = 392 + i * 76, bw = 430, bh = 62;
+    const g = ctx.createLinearGradient(bx, by, bx, by + bh);
+    if (primary) { g.addColorStop(0, '#e8b64c'); g.addColorStop(1, '#a87818'); }
+    else { g.addColorStop(0, 'rgba(34,60,42,.94)'); g.addColorStop(1, 'rgba(18,36,24,.96)'); }
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = primary ? '#ffe678' : GOLD; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.stroke();
+    ctx.fillStyle = primary ? '#241806' : CREAM;
+    ctx.font = `700 21px ${SERIF}`;
+    ctx.fillText(label, bx + 24, by + 30);
+    ctx.fillStyle = primary ? 'rgba(60,40,8,.92)' : MUTED;
+    ctx.font = `13.5px ${SANS}`;
+    ctx.fillText(sub, bx + 24, by + 51);
+    ctx.fillStyle = primary ? 'rgba(60,40,8,.8)' : GOLD;
+    ctx.font = `700 20px ${SANS}`; ctx.textAlign = 'right';
+    ctx.fillText('›', bx + bw - 20, by + 40);
+    ctx.textAlign = 'left';
+  });
+
+  // Roster panel, right side.
+  const rx = 764, rw = 452;
+  panel(ctx, rx, 64, rw, 386, 'Enam petani · six farmer classes');
+  Object.entries(CLASSES).forEach(([cls, base], i) => {
+    const cy = 128 + i * 53;
+    if (i > 0) {
+      ctx.strokeStyle = 'rgba(217,180,91,.22)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(rx + 16, cy - 26); ctx.lineTo(rx + rw - 16, cy - 26); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(10,22,14,.8)';
+    ctx.beginPath(); ctx.arc(rx + 44, cy, 23, 0, 7); ctx.fill();
+    ctx.strokeStyle = base.color; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(rx + 44, cy, 21.4, 0, 7); ctx.clip();
+    drawUnitAt(ctx, { side: 'player', cls, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp },
+      rx + 44, cy + 7, .62);
+    ctx.restore();
+    ctx.fillStyle = '#fff3cf'; ctx.font = `700 17px ${SERIF}`;
+    ctx.fillText(base.name, rx + 80, cy - 4);
+    ctx.fillStyle = MUTED; ctx.font = `12.3px ${SANS}`;
+    ctx.fillText(fit(ctx, base.blurb, rw - 96), rx + 80, cy + 15);
+    ctx.fillStyle = GOLD_L; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'right';
+    ctx.fillText(`HP ${base.hp} · MV ${base.move} · RNG ${base.range}`, rx + rw - 16, cy - 4);
+    ctx.textAlign = 'left';
+  });
+
+  panel(ctx, rx, 464, rw, 150, 'Hama · eight pest kinds');
+  Object.entries(ENEMIES).forEach(([kind, base], i) => {
+    const cx = rx + 44 + (i % 4) * 108, cy = 524 + Math.floor(i / 4) * 58;
+    ctx.fillStyle = 'rgba(10,22,14,.8)';
+    ctx.beginPath(); ctx.arc(cx, cy - 8, 21, 0, 7); ctx.fill();
+    ctx.strokeStyle = base.boss ? RED : 'rgba(255,138,122,.75)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy - 8, 19.4, 0, 7); ctx.clip();
+    drawUnitAt(ctx, { side: 'enemy', cls: kind, name: base.name, glyph: base.glyph, color: base.color, hp: base.hp, maxHp: base.hp, boss: !!base.boss },
+      cx, cy - 2, base.boss ? .58 : .55);
+    ctx.restore();
+    ctx.fillStyle = base.boss ? RED : INK; ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(base.name, cx, cy + 23);
+    ctx.textAlign = 'left';
+  });
+
+  // Feature strip along the bottom.
+  const feats = [
+    ['6', 'MISSIONS'], ['12', 'ABILITIES'], ['8', 'PEST KINDS'],
+    ['3', 'DIFFICULTIES'], ['▲9', 'TERRACES'], ['1', 'BOSS · BANDAR GABAH'],
+  ];
+  feats.forEach(([v, l], i) => {
+    const fx = 64 + i * 196;
+    ctx.fillStyle = 'rgba(10,22,14,.82)';
+    ctx.beginPath(); ctx.roundRect(fx, 712, 182, 56, 9); ctx.fill();
+    ctx.strokeStyle = 'rgba(217,180,91,.65)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = GOLD_L; ctx.font = `700 25px ${SERIF}`; ctx.textAlign = 'center';
+    ctx.fillText(v, fx + 91, 742);
+    ctx.fillStyle = MUTED; ctx.font = `700 10.5px ${SANS}`;
+    ctx.fillText(spaced(l), fx + 91, 760);
+    ctx.textAlign = 'left';
+  });
+  ctx.fillStyle = 'rgba(238,244,226,.85)'; ctx.font = `12.5px ${SANS}`;
+  ctx.fillText('Keyboard + mouse · fully offline · Enter to start', 64, 702);
+}
+
+// Painted terrace backdrop: sunset sky, volcano, layered flooded shelves,
+// a hut, palms and farmer silhouettes. Shared by menu and campaign.
+export function drawTerraceScene(ctx, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const sky = ctx.createLinearGradient(0, 0, 0, 430);
+  sky.addColorStop(0, '#2c4a6e'); sky.addColorStop(.45, '#7a7a8e');
+  sky.addColorStop(.75, '#e8a45e'); sky.addColorStop(1, '#f7c873');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, 1280, 800);
+  // Sun + glow.
+  const sun = ctx.createRadialGradient(690, 252, 8, 690, 252, 190);
+  sun.addColorStop(0, 'rgba(255,244,200,.98)');
+  sun.addColorStop(.24, 'rgba(255,214,130,.85)');
+  sun.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = sun; ctx.fillRect(470, 40, 440, 440);
+  ctx.fillStyle = '#fff2c8';
+  ctx.beginPath(); ctx.arc(690, 252, 40, 0, 7); ctx.fill();
+  // Clouds.
+  ctx.fillStyle = 'rgba(255,230,205,.5)';
+  for (const [cx, cy, s] of [[240, 120, 1], [560, 84, .7], [860, 150, .85], [1140, 96, .6]]) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 86 * s, 17 * s, 0, 0, 7);
+    ctx.ellipse(cx + 44 * s, cy + 8 * s, 60 * s, 13 * s, 0, 0, 7);
+    ctx.ellipse(cx - 48 * s, cy + 9 * s, 54 * s, 12 * s, 0, 0, 7);
+    ctx.fill();
+  }
+  // Volcano + ridges.
+  ctx.fillStyle = '#4a5e72';
+  ctx.beginPath();
+  ctx.moveTo(120, 430); ctx.lineTo(430, 168); ctx.lineTo(500, 200); ctx.lineTo(760, 430);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,240,220,.85)';
+  ctx.beginPath(); ctx.moveTo(402, 196); ctx.lineTo(430, 168); ctx.lineTo(500, 200); ctx.lineTo(462, 214); ctx.lineTo(430, 202); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(62,88,74,.9)';
+  ctx.beginPath();
+  ctx.moveTo(0, 452); ctx.quadraticCurveTo(300, 372, 640, 428);
+  ctx.quadraticCurveTo(980, 478, 1280, 408); ctx.lineTo(1280, 800); ctx.lineTo(0, 800);
+  ctx.closePath(); ctx.fill();
+  // Terrace shelves sweeping down, each with reflective water.
+  const shelves = ['#8fbc5c', '#7da946', '#679638', '#527f2b', '#406a24', '#2f5520'];
+  for (let i = 0; i < shelves.length; i++) {
+    const top = 452 + i * 58;
+    ctx.fillStyle = shelves[i];
+    ctx.beginPath();
+    ctx.moveTo(0, top + 26);
+    ctx.bezierCurveTo(320, top - 22, 700, top + 40, 1280, top - 8);
+    ctx.lineTo(1280, 800); ctx.lineTo(0, 800);
+    ctx.closePath(); ctx.fill();
+    // Water band catching the sunset.
+    ctx.fillStyle = `rgba(247,196,120,${.30 - i * .032})`;
+    ctx.beginPath();
+    ctx.moveTo(0, top + 26);
+    ctx.bezierCurveTo(320, top - 22, 700, top + 40, 1280, top - 8);
+    ctx.lineTo(1280, top + 12);
+    ctx.bezierCurveTo(700, top + 60, 320, top - 2, 0, top + 46);
+    ctx.closePath(); ctx.fill();
+    // Bund edge line.
+    ctx.strokeStyle = 'rgba(46,66,30,.85)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, top + 26);
+    ctx.bezierCurveTo(320, top - 22, 700, top + 40, 1280, top - 8);
+    ctx.stroke();
+    // Rice sparkle rows.
+    ctx.strokeStyle = 'rgba(220,245,190,.4)'; ctx.lineWidth = 1.6;
+    for (let r = 0; r < 26; r++) {
+      const rx2 = (r * 173 + i * 61) % 1260 + 10;
+      const ry2 = top + 30 + ((r * 37 + i * 19) % 26);
+      ctx.beginPath(); ctx.moveTo(rx2, ry2); ctx.lineTo(rx2 - 3, ry2 - 8);
+      ctx.moveTo(rx2 + 4, ry2); ctx.lineTo(rx2 + 7, ry2 - 8); ctx.stroke();
+    }
+  }
+  drawHut(ctx, 1086, 470, 1);
+  drawPalm(ctx, 168, 560, 1.15);
+  drawPalm(ctx, 1216, 620, 1.35);
+  drawPalm(ctx, 64, 668, .9);
+  ctx.restore();
+}
+
+function drawHut(ctx, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(20,30,18,.4)';
+  ctx.beginPath(); ctx.ellipse(0, 64, 62, 10, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#4a3620'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  for (const lx of [-38, -14, 14, 38]) {
+    ctx.beginPath(); ctx.moveTo(lx, 26); ctx.lineTo(lx, 62); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  const wg = ctx.createLinearGradient(-46, -6, 46, 30);
+  wg.addColorStop(0, '#a87e52'); wg.addColorStop(1, '#75552f');
+  ctx.fillStyle = wg; ctx.fillRect(-46, -6, 92, 34);
+  ctx.strokeStyle = 'rgba(70,48,24,.8)'; ctx.lineWidth = 1.6;
+  for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(-46, -6 + i * 7); ctx.lineTo(46, -6 + i * 7); ctx.stroke(); }
+  ctx.fillStyle = '#3a2a18'; ctx.fillRect(-11, 2, 22, 26);
+  ctx.fillStyle = '#ffd98a'; ctx.fillRect(20, 4, 15, 13);
+  ctx.strokeStyle = '#4a3620'; ctx.lineWidth = 1.6; ctx.strokeRect(20, 4, 15, 13);
+  // Thatched roof.
+  const rg = ctx.createLinearGradient(0, -58, 0, -4);
+  rg.addColorStop(0, '#8a6a38'); rg.addColorStop(1, '#5e4622');
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.moveTo(-64, -4); ctx.lineTo(0, -58); ctx.lineTo(64, -4);
+  ctx.quadraticCurveTo(0, 8, -64, -4);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(70,50,22,.75)'; ctx.lineWidth = 1.5;
+  for (let i = -4; i <= 4; i++) {
+    ctx.beginPath(); ctx.moveTo(i * 4, -54 + Math.abs(i) * 3); ctx.lineTo(i * 14, -5); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPalm(ctx, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.strokeStyle = '#4a3a26'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 90); ctx.quadraticCurveTo(10, 30, 26, -34); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = 'rgba(70,54,34,.8)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    const yy = 74 - i * 17, xx = 2 + i * 3.6;
+    ctx.beginPath(); ctx.moveTo(xx - 5, yy); ctx.lineTo(xx + 6, yy - 3); ctx.stroke();
+  }
+  ctx.strokeStyle = '#2e6e34'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI * .92 + i * (Math.PI * .84 / 7);
+    const ex = 26 + Math.cos(a) * 74, ey = -34 + Math.sin(a) * 52 + 26;
+    ctx.beginPath(); ctx.moveTo(26, -34);
+    ctx.quadraticCurveTo(26 + Math.cos(a) * 46, -34 + Math.sin(a) * 44 - 12, ex, ey);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#6e522c';
+  ctx.beginPath(); ctx.arc(20, -28, 6, 0, 7); ctx.arc(32, -27, 6, 0, 7); ctx.fill();
+  ctx.restore();
 }
 
 function drawEnd(ctx, state) {
-  ctx.fillStyle = 'rgba(8,18,12,.82)'; ctx.fillRect(0, 84, 1280, 716);
+  ctx.fillStyle = 'rgba(8,20,13,.84)'; ctx.fillRect(0, 84, 1280, 716);
   ctx.textAlign = 'center';
-  ctx.fillStyle = state.over === 'win' ? '#ffe678' : '#ff8a7a';
-  ctx.font = 'bold 64px Georgia';
+  ctx.fillStyle = state.over === 'win' ? '#ffe678' : RED;
+  ctx.font = `700 68px ${SERIF}`;
   ctx.fillText(state.over === 'win' ? 'PANEN RAYA!' : state.over === 'drowned' ? 'THE VILLAGE DROWNS' : 'THE PESTS WIN', 640, 380);
-  ctx.font = 'italic 22px Georgia'; ctx.fillStyle = '#e8f2dc';
+  ctx.font = `italic 22px ${SERIF}`; ctx.fillStyle = INK;
   ctx.fillText(state.over === 'win'
     ? `Terraces saved in ${state.round} rounds. Press C for the next mission.`
     : 'Press R to try the terraces again.', 640, 430);
   ctx.textAlign = 'left';
+}
+
+function fit(ctx, text, maxW) {
+  let s = String(text);
+  if (ctx.measureText(s).width <= maxW) return s;
+  while (s.length && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s.trimEnd() + '…';
 }
 
 function wrap(ctx, text, x, y, maxW, lh, maxLines = 4) {

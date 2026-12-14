@@ -134,10 +134,28 @@ function tileFromEvent(ev) {
 
 canvas.addEventListener('click', ev => {
   const { px, py, x, y } = tileFromEvent(ev);
+  if (state.menu) {
+    // Menu buttons: x 64..494, four rows from y 392, each 62 tall, 76 apart.
+    const row = Math.floor((py - 392) / 76);
+    if (px >= 64 && px <= 494 && row >= 0 && row < 4 && py - 392 - row * 76 <= 62) {
+      if (row === 2) { state.menu = false; state.campaign = true; }
+      else {
+        state = newBattle(1, state.difficulty);
+        state.menu = false;
+        select(firstReady());
+        if (row === 3) log('How to play: gold tiles move, click a pest for forecast, flank for +4, hold sluices to slow the flood.');
+      }
+    }
+    draw(); return;
+  }
   if (state.campaign) {
-    const i = Math.floor((px - 150) / 350) + 3 * Math.floor((py - 230) / 230);
-    if (px > 150 && py > 230 && i >= 0 && i < 6) {
+    const col = Math.floor((px - 56) / 404), row = Math.floor((py - 212) / 252);
+    const i = col + 3 * row;
+    const inCard = px >= 56 + col * 404 && px <= 56 + col * 404 + 364 &&
+                   py >= 212 + row * 252 && py <= 212 + row * 252 + 228;
+    if (inCard && i >= 0 && i < 6) {
       state = newBattle(i + 1, state.difficulty);
+      state.menu = false;
       select(firstReady());
     } else state.campaign = false;
     draw(); return;
@@ -169,11 +187,15 @@ canvas.addEventListener('click', ev => {
 
 addEventListener('keydown', ev => {
   const k = ev.key.toLowerCase();
-  if (k === 'e') endPlayerTurn();
+  if (state.menu && (k === 'enter' || k === ' ')) {
+    state = newBattle(1, state.difficulty); state.menu = false; select(firstReady());
+  }
+  else if (k === 'escape') { state.menu = true; state.campaign = false; }
+  else if (k === 'e') endPlayerTurn();
   else if (k === 'c') state.campaign = !state.campaign;
   else if (k === 'd') state.showDanger = !state.showDanger;
   else if (k === 'i') state.showIntent = !state.showIntent;
-  else if (k === 'r') { state = newBattle(state.mission.id, state.difficulty); select(firstReady()); }
+  else if (k === 'r') { state = newBattle(state.mission.id, state.difficulty); state.menu = false; select(firstReady()); }
   else if (k === 'tab') {
     ev.preventDefault();
     const ready = living(state, 'player').filter(u => !u.acted);
@@ -187,33 +209,45 @@ addEventListener('keydown', ev => {
 });
 
 function draw() {
-  drawBoard(ctx, state);
+  if (!state.menu) drawBoard(ctx, state);
   drawHud(ctx, state);
 }
 
 // Screenshot presets: real game states, staged for the four shots.
+// 1 title menu · 2 move range + danger · 3 forecast + intent · 4 campaign.
 const shot = params.get('shot');
 if (shot === '1') {
-  select(living(state, 'player')[0]);
-  log('Yellow tiles: Arit Duelist move range. Red wash: pest danger zone.');
+  state.menu = true;
 } else if (shot === '2') {
+  state.menu = false;
+  state.round = 2; state.floodLevel = 1; state.floodClock = 1;
   const arit = living(state, 'player')[0];
-  const foe = living(state, 'enemy')[0];
-  arit.x = foe.x; arit.y = foe.y + 1; arit.moved = true;
+  arit.hp = 21;
+  living(state, 'enemy')[0].hp = 9;
+  select(arit);
+  log('Flood level 1: lowest terrace under water.');
+  log('Gold tiles: move range. Red hatch: danger.');
+} else if (shot === '3') {
+  state.menu = false;
+  state.round = 3; state.floodLevel = 2; state.floodClock = 0;
+  state.showIntent = true;
+  const arit = living(state, 'player')[0];
+  const foe = living(state, 'enemy')[3]; // Keong Mas, tanky shell
+  arit.x = foe.x; arit.y = foe.y + 1; arit.moved = true; arit.hp = 19;
   const ally = living(state, 'player')[1];
   ally.x = foe.x; ally.y = foe.y - 1;
+  foe.hp = 17;
+  living(state, 'enemy')[0].marked = true;
   select(arit); state.forecastTarget = foe;
-  log('Flank set: forecast shows damage, hit chance and counter.');
-} else if (shot === '3') {
-  state = newBattle(4, 'normal');
-  state.showIntent = true;
-  select(living(state, 'player')[3]);
-  log('Intent arrows: where every pest will move and who it will hit.');
+  log('Intent arrows show pest moves + damage.');
+  log('Flank set: forecast shows damage + counter.');
 } else if (shot === '4') {
   state = newBattle(6, 'normal');
+  state.menu = false;
   state.campaign = true;
   select(firstReady());
-} else {
+} else if (params.get('mission')) {
+  state.menu = false;
   select(firstReady());
 }
 draw();
