@@ -10,6 +10,7 @@ import { turnOrder } from '../rules/move-and-range.js';
 import { forecast } from '../rules/forecast-and-flanking.js';
 import { drawUnitAt, shade, SANS, SERIF } from './board-and-units.js';
 import { drawBackdropImage, drawSprite } from './painted-assets.js';
+import { t, getLang, className, classBlurb, pestName, abilityText, missionName, missionSub, missionObjective, unitName } from '../depth/language-menu.js';
 
 const GOLD = '#d9b45b', GOLD_L = '#ffe9a8', CREAM = '#f4e3ac';
 const INK = '#33241a', MUTED = '#6a5138', SKY = '#1e6a9e', RED = '#b03024';
@@ -81,14 +82,14 @@ function drawTitleBar(ctx, state) {
   ctx.fillStyle = CREAM; ctx.font = `700 33px ${SERIF}`;
   ctx.fillText('SAWAH TERAKHIR', 76, 43);
   ctx.font = `italic 15.5px ${SERIF}`; ctx.fillStyle = '#b9d3a6';
-  ctx.fillText('Terrace tactics — the flood climbs one shelf at a time. Wrong tile, swept away.', 78, 68);
+  ctx.fillText(t('tagline'), 78, 68);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = CREAM; ctx.font = `700 20px ${SERIF}`;
-  ctx.fillText(`Mission ${state.mission.id}/6 · ${state.mission.name}`, 1246, 34);
+  ctx.fillText(t('mission',{id:state.mission.id,name:missionName(state.mission)}), 1246, 34);
   const next = state.diff.floodEvery - state.floodClock;
   ctx.font = `700 15.5px ${SANS}`; ctx.fillStyle = '#8fd0ff';
-  ctx.fillText(`ROUND ${state.round}   ·   FLOOD LEVEL ${state.floodLevel}   ·   RISES IN ${next} ROUND${next > 1 ? 'S' : ''}   ·   ${state.diff.name.toUpperCase()}`, 1246, 60);
+  ctx.fillText(t('roundLine',{round:state.round,level:state.floodLevel,next,plural:next>1?'S':'',diff:state.diff.name.toUpperCase()}), 1246, 60);
   // Flood gauge: nine shelf pips.
   for (let i = 0; i < 9; i++) {
     const gx = 1246 - (9 - i) * 17;
@@ -103,7 +104,7 @@ function drawTitleBar(ctx, state) {
 
 function drawTurnRail(ctx, state) {
   const x = 930, w = 314;
-  panel(ctx, x, 96, w, 76, 'Turn order');
+  panel(ctx, x, 96, w, 76, t('turnOrder'));
   const order = turnOrder(state).slice(0, 9);
   order.forEach((u, i) => {
     const cx = x + 30 + i * 33.5, cy = 140;
@@ -130,20 +131,20 @@ function drawTurnRail(ctx, state) {
 
 function drawSidePanel(ctx, state) {
   const x = 930, w = 314;
-  panel(ctx, x, 182, w, 104, 'Objective');
+  panel(ctx, x, 182, w, 104, t('objective'));
   ctx.fillStyle = INK; ctx.font = `15px ${SANS}`;
-  wrap(ctx, state.mission.objective, x + 14, 228, w - 28, 20);
+  wrap(ctx, missionObjective(state.mission), x + 14, 228, w - 28, 20);
   const foes = state.units.filter(u => u.side === 'enemy' && u.hp > 0).length;
   const farmers = state.units.filter(u => u.side === 'player' && u.hp > 0).length;
   ctx.fillStyle = RED; ctx.font = `700 13.5px ${SANS}`;
-  ctx.fillText(`Pests left ${foes}`, x + 14, 274);
+  ctx.fillText(t('pestsLeft',{n:foes}), x + 14, 274);
   ctx.fillStyle = '#8a5a1e';
-  ctx.fillText(`Farmers ${farmers}`, x + 118, 274);
+  ctx.fillText(t('farmers',{n:farmers}), x + 118, 274);
   ctx.fillStyle = MUTED; ctx.font = `12.5px ${SANS}`;
-  ctx.fillText('red hatch = danger', x + 196, 274);
+  ctx.fillText(t('danger'), x + 196, 274);
 
   const sel = state.selected;
-  panel(ctx, x, 296, w, 204, sel ? sel.name : 'Select a farmer');
+  panel(ctx, x, 296, w, 204, sel ? unitName(sel) : t('selectFarmer'));
   if (sel) {
     // Portrait medallion with the real sprite.
     const pg = ctx.createRadialGradient(x + 46, 350, 6, x + 46, 356, 36);
@@ -167,9 +168,9 @@ function drawSidePanel(ctx, state) {
     ctx.fillStyle = hg;
     if (frac > 0) { ctx.beginPath(); ctx.roundRect(x + 93, 347, 194 * frac, 10, 4); ctx.fill(); }
     ctx.fillStyle = MUTED; ctx.font = `italic 12.5px ${SERIF}`;
-    wrap(ctx, CLASSES[sel.cls]?.blurb || '', x + 92, 376, w - 106, 15.5, 2);
+    wrap(ctx, CLASSES[sel.cls] ? classBlurb(sel.cls, CLASSES[sel.cls]) : '', x + 92, 376, w - 106, 15.5, 2);
     // Stat chips.
-    const chips = [['MOVE', sel.move], ['RANGE', sel.range], ['ATK', sel.atk], ['DEF', sel.def], ['SPD', sel.spd]];
+    const chips = [[t('move'), sel.move], [t('range'), sel.range], [t('atk'), sel.atk], [t('def'), sel.def], [t('spd'), sel.spd]];
     chips.forEach(([label, value], i) => chip(ctx, x + 14 + i * 58.6, 392, 53, label, value));
     // Ability cards.
     sel.abilities.forEach((id, i) => {
@@ -188,20 +189,20 @@ function drawSidePanel(ctx, state) {
       ctx.fillText(String(i + 1), x + 29.5, by + 19.4);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fff6da'; ctx.font = `700 13.5px ${SANS}`;
-      ctx.fillText(ab.name + (cd ? `  ·  cooldown ${cd}` : ''), x + 46, by + 13.4);
+      ctx.fillText(ab.name + (cd ? `  ·  ${t('cooldown',{n:cd})}` : ''), x + 46, by + 13.4);
       ctx.fillStyle = 'rgba(238,244,226,.92)'; ctx.font = `11.8px ${SANS}`;
-      ctx.fillText(fit(ctx, ab.text, w - 82), x + 46, by + 25.6);
+      ctx.fillText(fit(ctx, abilityText(id, ab), w - 82), x + 46, by + 25.6);
     });
   } else {
     ctx.fillStyle = MUTED; ctx.font = `14.5px ${SANS}`;
-    wrap(ctx, 'Click a farmer. Gold tiles are move range, red hatch is the pest danger zone. Click a pest to preview the forecast, click again to strike. The flood clock never waits.',
+    wrap(ctx, t('howto'),
       x + 14, 344, w - 28, 20, 6);
   }
 
   if (sel && state.forecastTarget && state.forecastTarget.hp > 0) {
     drawForecast(ctx, state, sel, x, w);
   } else {
-    panel(ctx, x, 510, w, 144, 'Field log');
+    panel(ctx, x, 510, w, 144, t('fieldLog'));
     ctx.font = `13px ${SANS}`;
     state.log.slice(0, 6).forEach((line, i) => {
       ctx.fillStyle = GOLD; ctx.fillText('▸', x + 14, 552 + i * 17.5);
@@ -224,17 +225,17 @@ function drawSidePanel(ctx, state) {
   ctx.beginPath(); ctx.roundRect(x, 664, w, 54, 10); ctx.stroke();
   ctx.fillStyle = active ? '#241806' : '#c8d4c2';
   ctx.font = `700 22px ${SERIF}`; ctx.textAlign = 'center';
-  ctx.fillText(active ? 'END TURN  (E)' : 'PESTS ARE MOVING…', x + w / 2, 699);
+  ctx.fillText(active ? t('endTurn') : t('pestsMoving'), x + w / 2, 699);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f4e3ac'; ctx.font = `12.5px ${SANS}`;
-  ctx.fillText('C campaign · D danger · I intent · R restart · Tab next', x + 6, 742);
+  ctx.fillText(t('keys'), x + 6, 742);
 }
 
 function drawForecast(ctx, state, sel, x, w) {
-  const t = state.forecastTarget, f = forecast(state, sel, t);
-  panel(ctx, x, 510, w, 144, 'Combat forecast');
+  const tgt = state.forecastTarget, f = forecast(state, sel, tgt);
+  panel(ctx, x, 510, w, 144, t('forecast'));
   // Attacker vs target mini portraits.
-  for (const [u, cx] of [[sel, x + 40], [t, x + w - 40]]) {
+  for (const [u, cx] of [[sel, x + 40], [tgt, x + w - 40]]) {
     ctx.fillStyle = 'rgba(10,22,14,.85)';
     ctx.beginPath(); ctx.arc(cx, 560, 25, 0, 7); ctx.fill();
     ctx.strokeStyle = u.side === 'player' ? GOLD_L : RED; ctx.lineWidth = 2.2; ctx.stroke();
@@ -244,29 +245,29 @@ function drawForecast(ctx, state, sel, x, w) {
     ctx.restore();
   }
   ctx.fillStyle = INK; ctx.font = `700 11.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText(fit(ctx, sel.name, 76), x + 40, 598);
-  ctx.fillText(fit(ctx, t.name, 76), x + w - 40, 598);
+  ctx.fillText(fit(ctx, unitName(sel), 76), x + 40, 598);
+  ctx.fillText(fit(ctx, unitName(tgt), 76), x + w - 40, 598);
   ctx.fillStyle = RED; ctx.font = `700 19px ${SERIF}`;
   ctx.fillText('VS', x + w / 2, 552);
   ctx.fillStyle = f.lethal ? RED : '#8a5a1e';
   ctx.font = `700 25px ${SANS}`;
   ctx.fillText(`${f.dmg} DMG · ${f.hit}%`, x + w / 2, 580);
   ctx.fillStyle = INK; ctx.font = `700 13px ${SANS}`;
-  ctx.fillText(f.lethal ? 'LETHAL!' :
-    f.canCounter ? `Counter ${f.counter} back` : 'No counter',
+  ctx.fillText(f.lethal ? t('lethal') :
+    f.canCounter ? t('counter',{n:f.counter}) : t('noCounter'),
     x + w / 2, 598);
   ctx.fillStyle = MUTED; ctx.font = `italic 12.8px ${SERIF}`;
-  ctx.fillText(fit(ctx, (f.reasons.length ? f.reasons.join('  ·  ') : 'Clean ground') + '  ·  click again to strike', w - 30), x + w / 2, 620);
+  ctx.fillText(fit(ctx, (f.reasons.length ? f.reasons.join('  ·  ') : t('clean')) + '  ·  ' + t('strikeAgain'), w - 30), x + w / 2, 620);
   // Target HP after the hit.
-  const after = Math.max(0, t.hp - f.dmg);
+  const after = Math.max(0, tgt.hp - f.dmg);
   ctx.fillStyle = 'rgba(8,16,10,.85)';
   ctx.beginPath(); ctx.roundRect(x + 70, 632, w - 140, 11, 5); ctx.fill();
   ctx.fillStyle = '#d63a2a';
-  if (t.hp > 0) { ctx.beginPath(); ctx.roundRect(x + 71, 633, (w - 142) * (t.hp / t.maxHp), 9, 4); ctx.fill(); }
+  if (tgt.hp > 0) { ctx.beginPath(); ctx.roundRect(x + 71, 633, (w - 142) * (tgt.hp / tgt.maxHp), 9, 4); ctx.fill(); }
   ctx.fillStyle = '#a5e86a';
-  if (after > 0) { ctx.beginPath(); ctx.roundRect(x + 71, 633, (w - 142) * (after / t.maxHp), 9, 4); ctx.fill(); }
+  if (after > 0) { ctx.beginPath(); ctx.roundRect(x + 71, 633, (w - 142) * (after / tgt.maxHp), 9, 4); ctx.fill(); }
   ctx.fillStyle = '#fff'; ctx.font = `700 10px ${SANS}`;
-  ctx.fillText(`${t.hp} → ${after} HP`, x + w / 2, 641);
+  ctx.fillText(`${tgt.hp} → ${after} HP`, x + w / 2, 641);
   ctx.textAlign = 'left';
 }
 
@@ -280,9 +281,9 @@ function drawCampaign(ctx, state) {
   ctx.fillStyle = 'rgba(20,26,30,.62)'; ctx.fillRect(0, 84, 1280, 716);
   ctx.textAlign = 'center';
   ctx.fillStyle = CREAM; ctx.font = `700 42px ${SERIF}`;
-  ctx.fillText('CAMPAIGN — UP THE TERRACES', 640, 142);
+  ctx.fillText(t('campaignTitle'), 640, 142);
   ctx.fillStyle = '#e8dcc0'; ctx.font = `italic 17px ${SERIF}`;
-  ctx.fillText('Six missions. The flood starts higher every time. Click a mission to play it.', 640, 172);
+  ctx.fillText(t('campaignSub'), 640, 172);
   ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(430, 188); ctx.lineTo(850, 188); ctx.stroke();
   ctx.fillStyle = GOLD;
@@ -290,7 +291,7 @@ function drawCampaign(ctx, state) {
 
   MISSIONS.forEach((m, i) => {
     const cx = 56 + (i % 3) * 404, cy = 212 + Math.floor(i / 3) * 252, cw = 364, ch = 228;
-    panel(ctx, cx, cy, cw, ch, `Mission ${m.id}${m.boss ? ' · Boss finale' : ''}`);
+    panel(ctx, cx, cy, cw, ch, t('missionN',{id:m.id}) + (m.boss ? t('bossFinale') : ''));
     // Mini terrace strip art.
     ctx.save();
     ctx.beginPath(); ctx.roundRect(cx + 14, cy + 40, cw - 28, 54, 6); ctx.clip();
@@ -320,26 +321,26 @@ function drawCampaign(ctx, state) {
 
     ctx.textAlign = 'left';
     ctx.fillStyle = m.boss ? RED : INK; ctx.font = `700 25px ${SERIF}`;
-    ctx.fillText(m.name, cx + 16, cy + 128);
-    const nameW = ctx.measureText(m.name).width;
+    ctx.fillText(missionName(m), cx + 16, cy + 128);
+    const nameW = ctx.measureText(missionName(m)).width;
     ctx.fillStyle = MUTED; ctx.font = `italic 15px ${SERIF}`;
-    ctx.fillText(fit(ctx, '· ' + m.sub, cw - 40 - nameW), cx + 24 + nameW, cy + 128);
+    ctx.fillText(fit(ctx, '· ' + missionSub(m), cw - 40 - nameW), cx + 24 + nameW, cy + 128);
     ctx.fillStyle = INK; ctx.font = `14px ${SANS}`;
-    wrap(ctx, m.objective, cx + 16, cy + 152, cw - 32, 18.5, 2);
-    const stats = [[`${m.party.length}`, 'FARMERS'], [`${m.foes.length}`, 'PESTS'], [`▲${m.floodStart}`, 'FLOOD']];
+    wrap(ctx, missionObjective(m), cx + 16, cy + 152, cw - 32, 18.5, 2);
+    const stats = [[`${m.party.length}`, t('farmersChip')], [`${m.foes.length}`, t('pestsChip')], [`▲${m.floodStart}`, t('floodChip')]];
     stats.forEach(([v, l], j) => chip(ctx, cx + 16 + j * 84, cy + 182, 76, l, v, j === 2 ? SKY : INK));
     ctx.fillStyle = m.boss ? RED : '#8a5a1e'; ctx.font = `700 14px ${SANS}`;
-    ctx.fillText(m.boss ? '★ BOSS' : '▶ PLAY', cx + 282, cy + 204);
+    ctx.fillText(m.boss ? t('boss') : t('play'), cx + 282, cy + 204);
     if (state.mission.id === m.id) {
       ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3.6;
       ctx.beginPath(); ctx.roundRect(cx - 4, cy - 4, cw + 8, ch + 8, 12); ctx.stroke();
       ctx.fillStyle = '#ffe678'; ctx.font = `700 12px ${SANS}`;
-      ctx.fillText('CURRENT', cx + cw - 76, cy + 24);
+      ctx.fillText(t('current'), cx + cw - 76, cy + 24);
     }
   });
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f4e3ac'; ctx.font = `13px ${SANS}`;
-  ctx.fillText('Difficulty: Santai · Normal · Banjir!   —   press C or click outside a card to return', 640, 752);
+  ctx.fillText(t('campaignFoot'), 640, 752);
   ctx.textAlign = 'left';
 }
 
@@ -357,7 +358,7 @@ export function drawMenu(ctx, state) {
   // Title block, top-left.
   ctx.textAlign = 'left';
   ctx.fillStyle = GOLD_L; ctx.font = `700 15px ${SANS}`;
-  ctx.fillText(spaced('TERRACE TACTICS'), 64, 92);
+  ctx.fillText(spaced(t('terraceTactics')), 64, 92);
   ctx.font = `700 76px ${SERIF}`;
   ctx.strokeStyle = 'rgba(40,26,8,.9)'; ctx.lineWidth = 7;
   ctx.strokeText('SAWAH', 60, 168);
@@ -372,15 +373,18 @@ export function drawMenu(ctx, state) {
   ctx.fillStyle = GOLD;
   ctx.beginPath(); ctx.arc(64, 268, 4.4, 0, 7); ctx.arc(470, 268, 4.4, 0, 7); ctx.fill();
   ctx.fillStyle = '#f2f6e4'; ctx.font = `italic 19px ${SERIF}`;
-  wrap(ctx, 'The flood climbs one terrace at a time. Hold the sluice gates, flank the pests, and save the last paddy.',
+  wrap(ctx, t('menuIntro'),
     64, 300, 440, 26, 3);
+
+  // Language menu: ID | EN toggle, top centre. Click or press L.
+  drawLangToggle(ctx);
 
   // Menu buttons.
   const buttons = [
-    ['▶  MULAI CAMPAIGN', '6 missions up the terraces', true],
-    ['⚔  MISI 1 · PETAK PERTAMA', 'Drive off the first wereng swarm', false],
-    ['☰  PILIH MISI', 'Campaign map · boss finale', false],
-    ['?  CARA BERMAIN', 'Move, forecast, flank, flood clock', false],
+    [t('btnCampaign'), t('btnCampaignSub'), true],
+    [t('btnMission1'), t('btnMission1Sub'), false],
+    [t('btnPick'), t('btnPickSub'), false],
+    [t('btnHow'), t('btnHowSub'), false],
   ];
   buttons.forEach(([label, sub, primary], i) => {
     const bx = 64, by = 392 + i * 76, bw = 430, bh = 62;
@@ -408,7 +412,7 @@ export function drawMenu(ctx, state) {
 
   // Roster panel, right side.
   const rx = 764, rw = 452;
-  panel(ctx, rx, 64, rw, 386, 'Enam petani · six farmer classes');
+  panel(ctx, rx, 64, rw, 386, t('rosterTitle'));
   Object.entries(CLASSES).forEach(([cls, base], i) => {
     const cy = 128 + i * 53;
     if (i > 0) {
@@ -424,15 +428,15 @@ export function drawMenu(ctx, state) {
       rx + 44, cy + 14, .4);
     ctx.restore();
     ctx.fillStyle = INK; ctx.font = `700 17px ${SERIF}`;
-    ctx.fillText(base.name, rx + 80, cy - 4);
+    ctx.fillText(className(cls, base), rx + 80, cy - 4);
     ctx.fillStyle = MUTED; ctx.font = `12.3px ${SANS}`;
-    ctx.fillText(fit(ctx, base.blurb, rw - 96), rx + 80, cy + 15);
+    ctx.fillText(fit(ctx, classBlurb(cls, base), rw - 96), rx + 80, cy + 15);
     ctx.fillStyle = '#8a5a1e'; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'right';
     ctx.fillText(`HP ${base.hp} · MV ${base.move} · RNG ${base.range}`, rx + rw - 16, cy - 4);
     ctx.textAlign = 'left';
   });
 
-  panel(ctx, rx, 464, rw, 150, 'Hama · eight pest kinds');
+  panel(ctx, rx, 464, rw, 150, t('pestTitle'));
   Object.entries(ENEMIES).forEach(([kind, base], i) => {
     const cx = rx + 44 + (i % 4) * 108, cy = 524 + Math.floor(i / 4) * 58;
     ctx.fillStyle = 'rgba(10,22,14,.8)';
@@ -444,14 +448,14 @@ export function drawMenu(ctx, state) {
       cx, cy + 4, base.boss ? .38 : .36);
     ctx.restore();
     ctx.fillStyle = base.boss ? RED : INK; ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'center';
-    ctx.fillText(base.name, cx, cy + 23);
+    ctx.fillText(pestName(kind, base), cx, cy + 23);
     ctx.textAlign = 'left';
   });
 
   // Feature strip along the bottom.
   const feats = [
-    ['6', 'MISSIONS'], ['12', 'ABILITIES'], ['8', 'PEST KINDS'],
-    ['3', 'DIFFICULTIES'], ['▲9', 'TERRACES'], ['1', 'BOSS · BANDAR GABAH'],
+    ['6', t('featMissions')], ['12', t('featAbilities')], ['8', t('featPests')],
+    ['3', t('featDiff')], ['▲9', t('featTerraces')], ['1', t('featBoss')],
   ];
   feats.forEach(([v, l], i) => {
     const fx = 64 + i * 196;
@@ -465,7 +469,34 @@ export function drawMenu(ctx, state) {
     ctx.textAlign = 'left';
   });
   ctx.fillStyle = 'rgba(238,244,226,.85)'; ctx.font = `12.5px ${SANS}`;
-  ctx.fillText('Keyboard + mouse · fully offline · Enter to start', 64, 702);
+  ctx.fillText(t('menuFoot'), 64, 702);
+}
+
+export const LANG_TOGGLE = { x: 524, y: 64, w: 214, h: 56 };
+function drawLangToggle(ctx) {
+  const { x, y, w, h } = LANG_TOGGLE;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, 'rgba(252,246,226,.97)'); g.addColorStop(1, 'rgba(238,224,190,.97)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
+  ctx.fillStyle = MUTED; ctx.font = `700 10.5px ${SANS}`; ctx.textAlign = 'center';
+  ctx.fillText(spaced(t('bahasa') + ' / ' + t('language')), x + w / 2, y + 17);
+  [['id', 'ID · Indonesia'], ['en', 'EN · English']].forEach(([code, label], i) => {
+    const bx = x + 10 + i * 100, by = y + 24, bw = 94, bh = 24;
+    const active = getLang() === code;
+    ctx.fillStyle = active ? '#2e6e34' : 'rgba(255,252,240,.9)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 6); ctx.fill();
+    ctx.strokeStyle = active ? '#ffe678' : 'rgba(122,90,52,.6)'; ctx.lineWidth = active ? 2 : 1.2; ctx.stroke();
+    ctx.fillStyle = active ? '#fff6da' : INK;
+    ctx.font = `700 12px ${SANS}`;
+    ctx.fillText(label, bx + bw / 2, by + 16.5);
+  });
+  ctx.textAlign = 'left';
 }
 
 // Painted terrace backdrop: sunset sky, volcano, layered flooded shelves,
@@ -608,11 +639,11 @@ function drawEnd(ctx, state) {
   ctx.textAlign = 'center';
   ctx.fillStyle = state.over === 'win' ? '#ffe678' : RED;
   ctx.font = `700 68px ${SERIF}`;
-  ctx.fillText(state.over === 'win' ? 'PANEN RAYA!' : state.over === 'drowned' ? 'THE VILLAGE DROWNS' : 'THE PESTS WIN', 640, 380);
+  ctx.fillText(state.over === 'win' ? t('win') : state.over === 'drowned' ? t('drowned') : t('pestsWin'), 640, 380);
   ctx.font = `italic 22px ${SERIF}`; ctx.fillStyle = INK;
   ctx.fillText(state.over === 'win'
-    ? `Terraces saved in ${state.round} rounds. Press C for the next mission.`
-    : 'Press R to try the terraces again.', 640, 430);
+    ? t('winSub',{round:state.round})
+    : t('loseSub'), 640, 430);
   ctx.textAlign = 'left';
 }
 
@@ -655,9 +686,9 @@ function drawHotbar(ctx, state) {
   if (sel) drawSprite(ctx, sel.cls, x + 30, y + h - 4, 52);
   ctx.textAlign = 'left';
   ctx.fillStyle = INK; ctx.font = `700 13px ${SERIF}`;
-  ctx.fillText(sel ? sel.name : 'SAWAH TERAKHIR', x + 58, y + 19);
+  ctx.fillText(sel ? unitName(sel) : 'SAWAH TERAKHIR', x + 58, y + 19);
   ctx.fillStyle = MUTED; ctx.font = `11px ${SANS}`;
-  ctx.fillText(sel ? `HP ${sel.hp}/${sel.maxHp} · move ${sel.move} · range ${sel.range}` : 'click a farmer', x + 58, y + 35);
+  ctx.fillText(sel ? `HP ${sel.hp}/${sel.maxHp} · ${t('hotMove')} ${sel.move} · ${t('hotRange')} ${sel.range}` : t('clickFarmer'), x + 58, y + 35);
   const slots = sel ? sel.abilities : [];
   slots.forEach((id, i) => {
     const ab = ABILITIES[id], cd = sel.cooldowns[id] || 0;
@@ -670,13 +701,13 @@ function drawHotbar(ctx, state) {
     ctx.fillStyle = INK; ctx.font = `700 12.5px ${SANS}`;
     ctx.fillText(ab.name + (cd ? ` (${cd})` : ''), sx + 24, y + 20);
     ctx.fillStyle = MUTED; ctx.font = `10px ${SANS}`;
-    ctx.fillText(fit(ctx, ab.text, 138), sx + 8, y + 33);
+    ctx.fillText(fit(ctx, abilityText(id, ab), 138), sx + 8, y + 33);
   });
   // Flood clock chip at the right end.
   const next = state.diff.floodEvery - state.floodClock;
   ctx.fillStyle = '#1e6a9e'; ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'right';
-  ctx.fillText(`BANJIR LV ${state.floodLevel}`, x + w - 10, y + 19);
+  ctx.fillText(t('floodLv',{n:state.floodLevel}), x + w - 10, y + 19);
   ctx.fillStyle = MUTED; ctx.font = `10.5px ${SANS}`;
-  ctx.fillText(`naik ${next} ronde lagi`, x + w - 10, y + 34);
+  ctx.fillText(t('risesIn',{n:next}), x + w - 10, y + 34);
   ctx.textAlign = 'left';
 }

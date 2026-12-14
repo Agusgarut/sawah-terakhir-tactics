@@ -3,6 +3,8 @@
 // damage and accuracy, bunds (pematang) give cover, deep water drifts
 // whoever stands in it downhill at the end of the round.
 
+import { t, unitName } from './language-menu.js';
+
 export const COLS = 12;
 export const ROWS = 9;
 
@@ -75,10 +77,10 @@ export function applyFloodDrift(state, log) {
     const occupied = state.units.some(o => o.hp > 0 && o.x === u.x && o.y === u.y + 1);
     if (below && below.kind !== 'bund' && !occupied) {
       u.y += 1;
-      log(`${u.name} is swept downhill by the flood!`);
+      log(t('swept',{name:unitName(u)}));
     } else {
       u.hp -= 4;
-      log(`${u.name} is drowning in deep water (-4).`);
+      log(t('drowning',{name:unitName(u)}));
     }
   }
 }

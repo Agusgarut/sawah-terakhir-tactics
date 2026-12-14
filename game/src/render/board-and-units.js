@@ -9,6 +9,7 @@ import { reachableTiles, dangerZone } from '../rules/move-and-range.js';
 import { telegraphIntents } from '../ai/enemy-scoring.js';
 import { drawBackdropImage, drawSprite } from './painted-assets.js';
 import { forecast } from '../rules/forecast-and-flanking.js';
+import { t, unitName } from '../depth/language-menu.js';
 
 export const BOARD = { x: 36, y: 96, tile: 72 };
 export const tileCenter = (x, y) => ({
@@ -77,8 +78,8 @@ export function drawBoard(ctx, state) {
       ctx.strokeText('−' + f.dmg, c.px + 34, c.py - 66);
       ctx.fillStyle = '#ffd76a'; ctx.fillText('−' + f.dmg, c.px + 34, c.py - 66);
       ctx.font = `italic 700 12px ${SERIF}`;
-      ctx.strokeText(f.lethal ? 'lethal!' : f.hit + '% hit', c.px + 34, c.py - 50);
-      ctx.fillStyle = '#fff3d0'; ctx.fillText(f.lethal ? 'lethal!' : f.hit + '% hit', c.px + 34, c.py - 50);
+      ctx.strokeText(f.lethal ? t('lethalSmall') : t('hitPct',{n:f.hit}), c.px + 34, c.py - 50);
+      ctx.fillStyle = '#fff3d0'; ctx.fillText(f.lethal ? t('lethalSmall') : t('hitPct',{n:f.hit}), c.px + 34, c.py - 50);
       ctx.textAlign = 'left';
     }
     ctx.strokeStyle = '#ff5a4c'; ctx.lineWidth = 3.5;
@@ -113,9 +114,9 @@ function drawBackdrop(ctx) {
 }
 
 function drawTile(ctx, state, x, y, danger, reach) {
-  const t = tileAt(state.tiles, x, y);
+  const tile = tileAt(state.tiles, x, y);
   const px = BOARD.x + x * 72, py = BOARD.y + y * 72;
-  const shelf = Math.min(8, Math.max(0, 8 - t.height));
+  const shelf = Math.min(8, Math.max(0, 8 - tile.height));
   const g = ctx.createLinearGradient(px, py, px, py + 72);
   g.addColorStop(0, SHELF_TOP[shelf]); g.addColorStop(1, SHELF_BOT[shelf]);
   ctx.save(); ctx.globalAlpha = .34; ctx.fillStyle = g; ctx.fillRect(px, py, 72, 72); ctx.restore();
@@ -129,10 +130,10 @@ function drawTile(ctx, state, x, y, danger, reach) {
   ctx.fillStyle = sheen; ctx.fillRect(px + 3, py + 3, 66, 58);
 
   drawRice(ctx, x, y, px, py);
-  if (t.kind === 'mud') drawMud(ctx, x, y, px, py);
-  if (t.kind === 'bund') drawBund(ctx, x, y, px, py);
-  if (t.kind === 'scarecrow') drawScarecrow(ctx, px + 36, py + 44);
-  if (t.kind === 'sluice') drawSluice(ctx, px, py);
+  if (tile.kind === 'mud') drawMud(ctx, x, y, px, py);
+  if (tile.kind === 'bund') drawBund(ctx, x, y, px, py);
+  if (tile.kind === 'scarecrow') drawScarecrow(ctx, px + 36, py + 44);
+  if (tile.kind === 'sluice') drawSluice(ctx, px, py);
 
   const depth = waterDepth(t, state.floodLevel);
   if (depth > 0) {
@@ -154,7 +155,7 @@ function drawTile(ctx, state, x, y, danger, reach) {
     if (depth >= 2) {
       ctx.fillStyle = 'rgba(255,240,200,.95)';
       ctx.font = `700 10px ${SANS}`; ctx.textAlign = 'center';
-      ctx.fillText('DEEP', px + 36, py + 42);
+      ctx.fillText(t('deep'), px + 36, py + 42);
     }
   }
 
@@ -240,7 +241,7 @@ function drawMud(ctx, x, y, px, py) {
   ctx.beginPath(); ctx.ellipse(px + 28, py + 34, 12, 4.5, -.2, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(255,240,200,.9)';
   ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText('MUD +1', px + 36, py + 60);
+  ctx.fillText(t('mud'), px + 36, py + 60);
 }
 
 function drawBund(ctx, x, y, px, py) {
@@ -269,7 +270,7 @@ function drawBund(ctx, x, y, px, py) {
   }
   ctx.fillStyle = 'rgba(255,240,200,.92)';
   ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText('COVER', px + 36, py + 58);
+  ctx.fillText(t('cover'), px + 36, py + 58);
 }
 
 function drawScarecrow(ctx, cx, cy) {
@@ -332,9 +333,9 @@ function drawSluice(ctx, px, py) {
     ctx.stroke();
   }
   ctx.fillStyle = 'rgba(20,34,20,.88)';
-  ctx.beginPath(); ctx.roundRect(px + 12, py + 56, 48, 14, 4); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(px + 5, py + 56, 62, 14, 4); ctx.fill();
   ctx.fillStyle = '#ffe9a8'; ctx.font = `700 10px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText('SLUICE', px + 36, py + 66.5);
+  ctx.fillText(t('sluice'), px + 36, py + 66.5);
 }
 
 function drawIntents(ctx, state) {
@@ -361,8 +362,8 @@ function drawIntents(ctx, state) {
     // Cream intent label: name + distance + what it is about to do.
     if (plan.target) {
       const dist = Math.abs(enemy.x - (plan.target?.x ?? enemy.x)) + Math.abs(enemy.y - (plan.target?.y ?? enemy.y));
-      const label = `${enemy.name.toUpperCase()} ${dist} petak`;
-      const sub = plan.target ? `menyerang ${plan.target.name}` : 'mendekat';
+      const label = `${unitName(enemy).toUpperCase()} · ${t('tiles',{n:dist})}`;
+      const sub = plan.target ? t('intentAtk',{name:unitName(plan.target)}) : t('approaching');
       ctx.font = `700 11px ${SANS}`;
       const lw = Math.max(ctx.measureText(label).width, ctx.measureText(sub).width) + 16;
       const lx = Math.min(900 - lw, Math.max(40, a.px - lw / 2)), ly = Math.max(96, a.py - 100 - (intentIdx % 3) * 34);
@@ -415,7 +416,7 @@ export function drawUnitAt(ctx, u, px, py, s = 1) {
     ctx.beginPath(); ctx.arc(px, py - 2, 30 * s, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.92)';
     ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'center';
-    ctx.fillText('DONE', px, py + 2);
+    ctx.fillText(t('done'), px, py + 2);
   }
   const bw = 50 * s, bx = px - bw / 2, by = py + 31 * s;
   ctx.fillStyle = 'rgba(8,16,10,.88)';

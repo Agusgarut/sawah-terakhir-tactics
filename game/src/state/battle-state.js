@@ -4,6 +4,7 @@
 import { CLASSES, ENEMIES, DIFFICULTIES, CLASS_ABILITIES } from '../data/classes-and-abilities.js';
 import { buildTerrain } from '../depth/terrain-cover-height.js';
 import { missionById } from '../season/campaign-and-boss.js';
+import { t, missionName } from '../depth/language-menu.js';
 
 let nextId = 1;
 
@@ -38,7 +39,7 @@ export function newBattle(missionId = 1, difficulty = 'normal') {
     floodClock: 0,
     selected: null, forecastTarget: null, hover: null,
     showDanger: true, showIntent: false, campaign: false, menu: true,
-    log: [`${mission.name} — good luck, farmers.`],
+    log: [t('goodLuck',{name:missionName(mission)})],
     over: null,
   };
 }

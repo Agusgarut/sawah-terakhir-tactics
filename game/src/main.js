@@ -4,7 +4,8 @@
 
 import { newBattle, pushLog, checkEnd, living } from './state/battle-state.js';
 import { drawBoard, BOARD } from './render/board-and-units.js';
-import { drawHud } from './render/hud-panels.js';
+import { drawHud, LANG_TOGGLE } from './render/hud-panels.js';
+import { t, setLang, toggleLang, getLang, unitName } from './depth/language-menu.js';
 import { reachableTiles, attackTargets, manhattan } from './rules/move-and-range.js';
 import { resolveStrike } from './rules/forecast-and-flanking.js';
 import { planEnemy } from './ai/enemy-scoring.js';
@@ -16,6 +17,7 @@ import { assetsReady } from './render/painted-assets.js';
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
+setLang(params.get('lang') || 'en');
 let state = newBattle(Number(params.get('mission') || 1), params.get('diff') || 'normal');
 const log = line => pushLog(state, line);
 
@@ -44,7 +46,7 @@ function useAbility(unit, id) {
   const nearest = foes.slice().sort((a, b) => manhattan(unit, a) - manhattan(unit, b))[0];
   const target = state.forecastTarget?.hp > 0 ? state.forecastTarget : nearest;
   unit.cooldowns[id] = ab.cd;
-  log(`${unit.name} uses ${ab.name}!`);
+  log(t('uses',{name:unitName(unit),ab:ab.name}));
   switch (id) {
     case 'panen': case 'sabitPutar': {
       let healed = 0;
@@ -59,14 +61,14 @@ function useAbility(unit, id) {
     case 'lompatSawah': if (target) { unit.x = target.x; unit.y = Math.min(8, target.y + 1); target.hp -= 7; } break;
     case 'batuApi': if (target) { target.hp -= 6; target.burn = 2; } break;
     case 'hujanBatu': if (target) for (const f of foes.filter(f => Math.abs(f.x-target.x)<=1 && Math.abs(f.y-target.y)<=1)) f.hp -= 4; break;
-    case 'naikAir': state.floodLevel += 1; log('The shaman calls the water up a whole terrace!'); break;
+    case 'naikAir': state.floodLevel += 1; log(t('shamanWater')); break;
     case 'surut':
       state.floodLevel = Math.max(0, state.floodLevel - 1);
       for (const a of living(state, 'player').filter(a => a.y === unit.y))
         a.hp = Math.min(a.maxHp, a.hp + 4);
       break;
     case 'dorongBajak':
-      if (target) { target.hp -= 6; target.y = Math.min(8, target.y + 2); log(`${target.name} is shoved downhill!`); }
+      if (target) { target.hp -= 6; target.y = Math.min(8, target.y + 2); log(t('shoved',{name:unitName(target)})); }
       break;
     case 'tembokTanah':
       for (const a of living(state, 'player').filter(a => manhattan(unit, a) <= 1)) a.def += 2;
@@ -92,7 +94,7 @@ function endPlayerTurn() {
 
 function enemyTurn() {
   for (const e of living(state, 'enemy')) {
-    if (e.burn > 0) { e.hp -= 2; e.burn--; log(`${e.name} burns (-2).`); }
+    if (e.burn > 0) { e.hp -= 2; e.burn--; log(t('burns',{name:unitName(e)})); }
     if (e.hp <= 0) continue;
     const plan = planEnemy(state, e);
     if (plan?.spot) { e.x = plan.spot.x; e.y = plan.spot.y; }
@@ -105,10 +107,10 @@ function enemyTurn() {
   state.floodClock += 1;
   if (state.floodClock >= state.diff.floodEvery) {
     if (sluiceHeld(state.units, state.tiles)) {
-      log('A farmer holds the sluice gate — the flood waits one round.');
+      log(t('sluiceHold'));
     } else {
       state.floodLevel += 1;
-      log(`The flood climbs to level ${state.floodLevel}. Low terraces drown first!`);
+      log(t('floodClimbs',{n:state.floodLevel}));
     }
     state.floodClock = 0;
   }
@@ -136,6 +138,12 @@ function tileFromEvent(ev) {
 canvas.addEventListener('click', ev => {
   const { px, py, x, y } = tileFromEvent(ev);
   if (state.menu) {
+    // Language menu toggle (ID | EN) at top centre.
+    const LT = LANG_TOGGLE;
+    if (px >= LT.x && px <= LT.x + LT.w && py >= LT.y && py <= LT.y + LT.h) {
+      setLang(px < LT.x + LT.w / 2 ? 'id' : 'en');
+      draw(); return;
+    }
     // Menu buttons: x 64..494, four rows from y 392, each 62 tall, 76 apart.
     const row = Math.floor((py - 392) / 76);
     if (px >= 64 && px <= 494 && row >= 0 && row < 4 && py - 392 - row * 76 <= 62) {
@@ -144,7 +152,7 @@ canvas.addEventListener('click', ev => {
         state = newBattle(1, state.difficulty);
         state.menu = false;
         select(firstReady());
-        if (row === 3) log('How to play: gold tiles move, click a pest for forecast, flank for +4, hold sluices to slow the flood.');
+        if (row === 3) log(t('howtoLog'));
       }
     }
     draw(); return;
@@ -173,13 +181,13 @@ canvas.addEventListener('click', ev => {
         resolveStrike(state, sel, clicked, log);
         afterAction(sel);
       } else state.forecastTarget = clicked;
-    } else log(`${clicked.name} is out of ${sel.name}'s range ${sel.range}.`);
+    } else log(t('outOfRange',{a:unitName(clicked),b:unitName(sel),n:sel.range}));
     draw(); return;
   }
   if (!sel.moved && reachableTiles(state, sel).has(x + ',' + y)) {
     sel.x = x; sel.y = y; sel.moved = true;
-    const t = tileAt(state.tiles, x, y);
-    log(`${sel.name} moves to terrace ▲${9 - y}${t.kind === 'sluice' ? ' and holds the sluice' : ''}.`);
+    const tile = tileAt(state.tiles, x, y);
+    log(t('movesTo',{name:unitName(sel),n:9-y,sluice:tile.kind==='sluice'?t('holdsSluice'):''}));
     const targets = attackTargets(state, sel);
     if (targets.length) state.forecastTarget = targets[0];
   }
@@ -192,6 +200,7 @@ addEventListener('keydown', ev => {
     state = newBattle(1, state.difficulty); state.menu = false; select(firstReady());
   }
   else if (k === 'escape') { state.menu = true; state.campaign = false; }
+  else if (k === 'l') toggleLang();
   else if (k === 'e') endPlayerTurn();
   else if (k === 'c') state.campaign = !state.campaign;
   else if (k === 'd') state.showDanger = !state.showDanger;
@@ -209,7 +218,13 @@ addEventListener('keydown', ev => {
   draw();
 });
 
+function syncHint() {
+  document.documentElement.lang = getLang();
+  const hint = document.getElementById('hint');
+  if (hint) hint.textContent = t('hint');
+}
 function draw() {
+  syncHint();
   if (!state.menu) drawBoard(ctx, state);
   drawHud(ctx, state);
 }
@@ -226,8 +241,8 @@ if (shot === '1') {
   arit.hp = 21;
   living(state, 'enemy')[0].hp = 9;
   select(arit);
-  log('Flood level 1: lowest terrace under water.');
-  log('Gold tiles: move range. Red hatch: danger.');
+  log(t('shotFlood'));
+  log(t('shotGold'));
 } else if (shot === '3') {
   state.menu = false;
   state.round = 3; state.floodLevel = 2; state.floodClock = 0;
@@ -240,8 +255,8 @@ if (shot === '1') {
   foe.hp = 17;
   living(state, 'enemy')[0].marked = true;
   select(arit); state.forecastTarget = foe;
-  log('Intent arrows show pest moves + damage.');
-  log('Flank set: forecast shows damage + counter.');
+  log(t('shotIntent'));
+  log(t('shotFlank'));
 } else if (shot === '4') {
   state = newBattle(6, 'normal');
   state.menu = false;

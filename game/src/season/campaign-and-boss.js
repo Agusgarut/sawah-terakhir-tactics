@@ -2,6 +2,8 @@
 // the Bandar Gabah, the grain hoarder who dams the sluice and floods the
 // village for profit. Each mission changes the flood clock and objective.
 
+import { t } from '../depth/language-menu.js';
+
 export const MISSIONS = [
   { id:1, name:'Petak Pertama', sub:'First Paddy', seed:11, floodStart:0,
     objective:'Drive off every pest before the water takes the low rows.',
@@ -40,6 +42,6 @@ export function bossPhase(state, log) {
   if (!boss || boss.phase2 || boss.hp > boss.maxHp / 2) return false;
   boss.phase2 = true;
   state.floodLevel += 1;
-  log('The Bandar Gabah breaks the dam — the flood jumps a whole terrace!');
+  log(t('bossDam'));
   return true;
 }

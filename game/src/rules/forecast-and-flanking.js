@@ -5,6 +5,7 @@
 
 import { tileAt, coverOf, waterDepth } from '../depth/terrain-cover-height.js';
 import { manhattan } from './move-and-range.js';
+import { t, unitName } from '../depth/language-menu.js';
 
 // An attacker flanks when an ally stands on the opposite side of the target.
 export function isFlanking(state, attacker, target) {
@@ -23,19 +24,19 @@ export function forecast(state, attacker, target) {
   const reasons = [];
 
   let dmg = attacker.atk - target.def;
-  if (flank) { dmg += 4; reasons.push('Flank +4'); }
-  if (heightDiff > 0) { dmg += heightDiff; reasons.push(`High terrace +${heightDiff}`); }
-  if (heightDiff < 0) { dmg += heightDiff; reasons.push(`Low ground ${heightDiff}`); }
-  if (target.marked) { dmg += 3; reasons.push('Kite mark +3'); }
+  if (flank) { dmg += 4; reasons.push(t('flank')); }
+  if (heightDiff > 0) { dmg += heightDiff; reasons.push(t('highTerrace',{n:heightDiff})); }
+  if (heightDiff < 0) { dmg += heightDiff; reasons.push(t('lowGround',{n:heightDiff})); }
+  if (target.marked) { dmg += 3; reasons.push(t('kiteMark')); }
   if (waterDepth(tTile, state.floodLevel) > 0 && attacker.cls === 'arit') {
-    dmg += 2; reasons.push('Harvest in flood +2');
+    dmg += 2; reasons.push(t('harvestFlood'));
   }
-  if (cover) { dmg -= cover; reasons.push(`Cover -${cover}`); }
+  if (cover) { dmg -= cover; reasons.push(t('coverReason',{n:cover})); }
   dmg = Math.max(1, dmg);
 
   let hit = 88 + heightDiff * 4 - cover * 12;
   if (flank) hit += 10;
-  if (waterDepth(aTile, state.floodLevel) >= 2) { hit -= 15; reasons.push('Deep water footing -15%'); }
+  if (waterDepth(aTile, state.floodLevel) >= 2) { hit -= 15; reasons.push(t('deepFooting')); }
   hit = Math.max(35, Math.min(100, hit));
 
   const canCounter = target.hp > 0 && manhattan(target, attacker) <= target.range;
@@ -49,18 +50,18 @@ export function forecast(state, attacker, target) {
 export function resolveStrike(state, attacker, target, log, rng = Math.random) {
   const f = forecast(state, attacker, target);
   if (rng() * 100 > f.hit) {
-    log(`${attacker.name} misses ${target.name} (${f.hit}% — ${f.reasons.join(', ') || 'bad luck'}).`);
+    log(t('miss',{a:unitName(attacker),b:unitName(target),hit:f.hit,why:f.reasons.join(', ')||t('badLuck')}));
     return { hit: false, dmg: 0 };
   }
   target.hp -= f.dmg;
-  log(`${attacker.name} hits ${target.name} for ${f.dmg}${f.flank ? ' (flank!)' : ''}.`);
+  log(t('hitLog',{a:unitName(attacker),b:unitName(target),dmg:f.dmg,flank:f.flank?t('flankLog'):''}));
   if (target.hp <= 0) {
-    log(`${target.name} is driven from the terraces.`);
+    log(t('driven',{name:unitName(target)}));
     return { hit: true, dmg: f.dmg, killed: true };
   }
   if (f.canCounter && rng() * 100 <= 80) {
     attacker.hp -= f.counter;
-    log(`${target.name} counters for ${f.counter}.`);
+    log(t('counterLog',{name:unitName(target),n:f.counter}));
   }
   return { hit: true, dmg: f.dmg, killed: false };
 }
