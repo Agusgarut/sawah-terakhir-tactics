@@ -30,10 +30,14 @@ export function drawBackdropImage(ctx, alpha = 1) {
 }
 
 // Draw a painted sprite standing on (cx, baseY) at the given height.
-export function drawSprite(ctx, cls, cx, baseY, height) {
+export function drawSprite(ctx, cls, cx, baseY, height, filter = null, alpha = 1) {
   const img = SPRITES[cls];
   if (!img || !img.complete || !img.naturalWidth) return false;
   const w = height * (img.naturalWidth / img.naturalHeight);
+  ctx.save();
+  if (filter) ctx.filter = filter;
+  ctx.globalAlpha = alpha;
   ctx.drawImage(img, cx - w / 2, baseY - height, w, height);
+  ctx.restore();
   return true;
 }

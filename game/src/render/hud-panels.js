@@ -10,7 +10,7 @@ import { turnOrder } from '../rules/move-and-range.js';
 import { forecast } from '../rules/forecast-and-flanking.js';
 import { drawUnitAt, shade, SANS, SERIF } from './board-and-units.js';
 import { drawBackdropImage, drawSprite } from './painted-assets.js';
-import { t, getLang, className, classBlurb, pestName, abilityText, missionName, missionSub, missionObjective, unitName } from '../depth/language-menu.js';
+import { t, getLang, className, classBlurb, pestName, abilityName, abilityText, missionName, missionSub, missionObjective, unitName, diffName } from '../depth/language-menu.js';
 
 const GOLD = '#d9b45b', GOLD_L = '#ffe9a8', CREAM = '#f4e3ac';
 const INK = '#33241a', MUTED = '#6a5138', SKY = '#1e6a9e', RED = '#b03024';
@@ -28,6 +28,23 @@ function panel(ctx, x, y, w, h, title) {
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.stroke();
   ctx.strokeStyle = 'rgba(122,90,52,.4)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.roundRect(x + 4, y + 4, w - 8, h - 8, 7); ctx.stroke();
+  // Inner shadow along the top + bamboo node corners (carved bevel feel).
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, h - 4, 9); ctx.clip();
+  const ish = ctx.createLinearGradient(x, y, x, y + 26);
+  ish.addColorStop(0, 'rgba(84,58,28,.30)'); ish.addColorStop(1, 'rgba(84,58,28,0)');
+  ctx.fillStyle = ish; ctx.fillRect(x, y, w, 26);
+  const ishB = ctx.createLinearGradient(x, y + h - 18, x, y + h);
+  ishB.addColorStop(0, 'rgba(84,58,28,0)'); ishB.addColorStop(1, 'rgba(84,58,28,.18)');
+  ctx.fillStyle = ishB; ctx.fillRect(x, y + h - 18, w, 18);
+  ctx.restore();
+  for (const [cx2, cy2] of [[x + 9, y + 9], [x + w - 9, y + 9], [x + 9, y + h - 9], [x + w - 9, y + h - 9]]) {
+    ctx.fillStyle = '#a87e48';
+    ctx.beginPath(); ctx.arc(cx2, cy2, 3.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,48,24,.85)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,240,200,.8)';
+    ctx.beginPath(); ctx.arc(cx2 - 1, cy2 - 1, 1.1, 0, 7); ctx.fill();
+  }
   if (title) {
     ctx.fillStyle = '#8a5a1e';
     ctx.font = `700 13px ${SANS}`;
@@ -89,7 +106,7 @@ function drawTitleBar(ctx, state) {
   ctx.fillText(t('mission',{id:state.mission.id,name:missionName(state.mission)}), 1246, 34);
   const next = state.diff.floodEvery - state.floodClock;
   ctx.font = `700 15.5px ${SANS}`; ctx.fillStyle = '#8fd0ff';
-  ctx.fillText(t('roundLine',{round:state.round,level:state.floodLevel,next,plural:next>1?'S':'',diff:state.diff.name.toUpperCase()}), 1246, 60);
+  ctx.fillText(t('roundLine',{round:state.round,level:state.floodLevel,next,plural:next>1?'S':'',diff:diffName(state.difficulty).toUpperCase()}), 1246, 60);
   // Flood gauge: nine shelf pips.
   for (let i = 0; i < 9; i++) {
     const gx = 1246 - (9 - i) * 17;
@@ -189,7 +206,7 @@ function drawSidePanel(ctx, state) {
       ctx.fillText(String(i + 1), x + 29.5, by + 19.4);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fff6da'; ctx.font = `700 13.5px ${SANS}`;
-      ctx.fillText(ab.name + (cd ? `  ·  ${t('cooldown',{n:cd})}` : ''), x + 46, by + 13.4);
+      ctx.fillText(abilityName(id, ab) + (cd ? `  ·  ${t('cooldown',{n:cd})}` : ''), x + 46, by + 13.4);
       ctx.fillStyle = 'rgba(238,244,226,.92)'; ctx.font = `11.8px ${SANS}`;
       ctx.fillText(fit(ctx, abilityText(id, ab), w - 82), x + 46, by + 25.6);
     });
@@ -244,20 +261,39 @@ function drawForecast(ctx, state, sel, x, w) {
     drawUnitAt(ctx, { ...u, acted: false }, cx, 572, .44);
     ctx.restore();
   }
-  ctx.fillStyle = INK; ctx.font = `700 11.5px ${SANS}`; ctx.textAlign = 'center';
-  ctx.fillText(fit(ctx, unitName(sel), 76), x + 40, 598);
-  ctx.fillText(fit(ctx, unitName(tgt), 76), x + w - 40, 598);
-  ctx.fillStyle = RED; ctx.font = `700 19px ${SERIF}`;
-  ctx.fillText('VS', x + w / 2, 552);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = RED; ctx.font = `700 17px ${SERIF}`;
+  ctx.fillText(t('vs'), x + w / 2, 550);
   ctx.fillStyle = f.lethal ? RED : '#8a5a1e';
-  ctx.font = `700 25px ${SANS}`;
-  ctx.fillText(`${f.dmg} DMG · ${f.hit}%`, x + w / 2, 580);
-  ctx.fillStyle = INK; ctx.font = `700 13px ${SANS}`;
-  ctx.fillText(f.lethal ? t('lethal') :
-    f.canCounter ? t('counter',{n:f.counter}) : t('noCounter'),
-    x + w / 2, 598);
-  ctx.fillStyle = MUTED; ctx.font = `italic 12.8px ${SERIF}`;
-  ctx.fillText(fit(ctx, (f.reasons.length ? f.reasons.join('  ·  ') : t('clean')) + '  ·  ' + t('strikeAgain'), w - 30), x + w / 2, 620);
+  let dmgSize = 23;
+  ctx.font = `700 ${dmgSize}px ${SANS}`;
+  while (ctx.measureText(`${f.dmg} ${t('dmg')} · ${f.hit}%`).width > 196 && dmgSize > 16) {
+    dmgSize -= 1; ctx.font = `700 ${dmgSize}px ${SANS}`;
+  }
+  ctx.fillText(`${f.dmg} ${t('dmg')} · ${f.hit}%`, x + w / 2, 576);
+  ctx.fillStyle = INK; ctx.font = `700 11.5px ${SANS}`;
+  ctx.fillText((f.lethal ? t('lethal') :
+    f.canCounter ? t('counter',{n:f.counter}) : t('noCounter')) + ' · ' + t('strikeAgain'),
+    x + w / 2, 594);
+  // Flank / height / cover chips, visual not just text reasons.
+  const fchips = [];
+  if (f.flank) fchips.push(['⚔ ' + t('flank'), '#2e6e34']);
+  if (f.heightDiff > 0) fchips.push([`▲ ${t('highTerrace',{n:f.heightDiff})}`, '#1e6a9e']);
+  if (f.heightDiff < 0) fchips.push([`▼ ${t('lowGround',{n:f.heightDiff})}`, '#b03024']);
+  if (f.cover) fchips.push(['🛡 ' + t('coverReason',{n:f.cover}), '#6a5138']);
+  if (fchips.length) {
+    ctx.font = `700 11px ${SANS}`;
+    let chipX = x + w / 2 - fchips.reduce((w2, [label]) => w2 + ctx.measureText(label).width + 24, 0) / 2;
+    for (const [label, color] of fchips) {
+      const cw = ctx.measureText(label).width + 16;
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.roundRect(chipX, 602, cw, 18, 9); ctx.fill();
+      ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
+      ctx.fillText(label, chipX + cw / 2, 615);
+      chipX += cw + 8;
+    }
+    ctx.textAlign = 'left';
+  }
   // Target HP after the hit.
   const after = Math.max(0, tgt.hp - f.dmg);
   ctx.fillStyle = 'rgba(8,16,10,.85)';
@@ -272,6 +308,42 @@ function drawForecast(ctx, state, sel, x, w) {
 }
 
 // ------------------------------------------------------------- campaign
+
+// Signature icon medallion per mission: the pest or gate that defines it.
+function drawMissionIcon(ctx, m, cx, cy) {
+  const kinds = { 1: 'wereng', 2: null, 3: 'keong', 4: 'babi', 5: 'gagak', 6: 'bandar' };
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  const g = ctx.createRadialGradient(cx - 6, cy - 8, 4, cx, cy, 27);
+  g.addColorStop(0, m.boss ? '#8e2a22' : '#2e5e3a');
+  g.addColorStop(1, m.boss ? '#4e140e' : '#16301f');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(cx, cy, 26, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,233,168,.55)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, 22.5, 0, 7); ctx.stroke();
+  const kind = kinds[m.id];
+  if (kind) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 7); ctx.clip();
+    drawSprite(ctx, kind, cx, cy + 22, 52);
+    ctx.restore();
+  } else {
+    // Sluice gate icon: posts, planks, wheel.
+    ctx.fillStyle = '#a87e48';
+    ctx.fillRect(cx - 15, cy - 14, 5, 30); ctx.fillRect(cx + 10, cy - 14, 5, 30);
+    for (let i = 0; i < 3; i++) ctx.fillRect(cx - 10, cy - 8 + i * 8, 20, 6.4);
+    ctx.strokeStyle = GOLD_L; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(cx, cy - 16, 7, 0, 7); ctx.stroke();
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(cx - 7, cy - 16); ctx.lineTo(cx + 7, cy - 16);
+    ctx.moveTo(cx, cy - 23); ctx.lineTo(cx, cy - 9); ctx.stroke();
+    ctx.fillStyle = 'rgba(120,200,245,.85)';
+    ctx.fillRect(cx - 9, cy + 14, 18, 4);
+  }
+}
 
 function drawCampaign(ctx, state) {
   ctx.save();
@@ -291,6 +363,16 @@ function drawCampaign(ctx, state) {
 
   MISSIONS.forEach((m, i) => {
     const cx = 56 + (i % 3) * 404, cy = 212 + Math.floor(i / 3) * 252, cw = 364, ch = 228;
+    // Carved wood frame behind the cream card.
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+    const wg2 = ctx.createLinearGradient(cx, cy, cx, cy + ch);
+    wg2.addColorStop(0, '#7a5a34'); wg2.addColorStop(.5, '#5e4426'); wg2.addColorStop(1, '#453118');
+    ctx.fillStyle = wg2;
+    ctx.beginPath(); ctx.roundRect(cx - 5, cy - 5, cw + 10, ch + 10, 13); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,220,150,.35)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.roundRect(cx - 5, cy - 5, cw + 10, ch + 10, 13); ctx.stroke();
     panel(ctx, cx, cy, cw, ch, t('missionN',{id:m.id}) + (m.boss ? t('bossFinale') : ''));
     // Mini terrace strip art.
     ctx.save();
@@ -318,24 +400,54 @@ function drawCampaign(ctx, state) {
     ctx.restore();
     ctx.strokeStyle = 'rgba(217,180,91,.55)'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.roundRect(cx + 14, cy + 40, cw - 28, 54, 6); ctx.stroke();
+    drawMissionIcon(ctx, m, cx + cw - 36, cy + 67);
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = m.boss ? RED : INK; ctx.font = `700 25px ${SERIF}`;
-    ctx.fillText(missionName(m), cx + 16, cy + 128);
-    const nameW = ctx.measureText(missionName(m)).width;
-    ctx.fillStyle = MUTED; ctx.font = `italic 15px ${SERIF}`;
-    ctx.fillText(fit(ctx, '· ' + missionSub(m), cw - 40 - nameW), cx + 24 + nameW, cy + 128);
-    ctx.fillStyle = INK; ctx.font = `14px ${SANS}`;
-    wrap(ctx, missionObjective(m), cx + 16, cy + 152, cw - 32, 18.5, 2);
+    ctx.fillStyle = m.boss ? RED : INK; ctx.font = `700 27px ${SERIF}`;
+    ctx.fillText(missionName(m), cx + 16, cy + 126);
+    ctx.fillStyle = '#8a5a1e'; ctx.font = `italic 700 14.5px ${SERIF}`;
+    ctx.fillText(missionSub(m), cx + 17, cy + 145);
+    ctx.fillStyle = 'rgba(51,36,26,.92)'; ctx.font = `13.5px ${SANS}`;
+    wrap(ctx, missionObjective(m), cx + 16, cy + 163, cw - 32, 16.5, 2);
     const stats = [[`${m.party.length}`, t('farmersChip')], [`${m.foes.length}`, t('pestsChip')], [`▲${m.floodStart}`, t('floodChip')]];
-    stats.forEach(([v, l], j) => chip(ctx, cx + 16 + j * 84, cy + 182, 76, l, v, j === 2 ? SKY : INK));
-    ctx.fillStyle = m.boss ? RED : '#8a5a1e'; ctx.font = `700 14px ${SANS}`;
-    ctx.fillText(m.boss ? t('boss') : t('play'), cx + 282, cy + 204);
+    stats.forEach(([v, l], j) => {
+      if (j < 2) { chip(ctx, cx + 16 + j * 84, cy + 186, 76, l, v, INK); return; }
+      // Flood chip filled blue with level pips — reads at a glance.
+      const fx2 = cx + 16 + j * 84;
+      ctx.fillStyle = '#1e6a9e';
+      ctx.beginPath(); ctx.roundRect(fx2, cy + 186, 76, 34, 6); ctx.fill();
+      ctx.strokeStyle = '#8fd0ff'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#cfeaff'; ctx.font = `700 9.5px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(spaced(l), fx2 + 38, cy + 199);
+      ctx.fillStyle = '#fff'; ctx.font = `700 16px ${SANS}`;
+      ctx.fillText(v, fx2 + 30, cy + 215);
+      for (let k = 0; k < 4; k++) {
+        ctx.fillStyle = k < m.floodStart ? '#bfe8ff' : 'rgba(255,255,255,.3)';
+        ctx.beginPath(); ctx.roundRect(fx2 + 44 + k * 7.5, cy + 207, 5.5, 7, 1.6); ctx.fill();
+      }
+      ctx.textAlign = 'left';
+    });
+    // PLAY / BOSS pill badge.
+    const badgeLabel = m.boss ? t('boss') : t('play');
+    ctx.font = `700 14px ${SANS}`;
+    const bw2 = ctx.measureText(badgeLabel).width + 26;
+    ctx.fillStyle = m.boss ? RED : '#2e6e34';
+    ctx.beginPath(); ctx.roundRect(cx + cw - bw2 - 14, cy + 189, bw2, 28, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,243,208,.9)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
+    ctx.fillText(badgeLabel, cx + cw - bw2 / 2 - 14, cy + 208);
+    ctx.textAlign = 'left';
     if (state.mission.id === m.id) {
       ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 3.6;
-      ctx.beginPath(); ctx.roundRect(cx - 4, cy - 4, cw + 8, ch + 8, 12); ctx.stroke();
-      ctx.fillStyle = '#ffe678'; ctx.font = `700 12px ${SANS}`;
-      ctx.fillText(t('current'), cx + cw - 76, cy + 24);
+      ctx.beginPath(); ctx.roundRect(cx - 9, cy - 9, cw + 18, ch + 18, 15); ctx.stroke();
+      ctx.font = `700 11.5px ${SANS}`;
+      const cw3 = ctx.measureText(t('current')).width + 20;
+      ctx.fillStyle = '#e0aa3e';
+      ctx.beginPath(); ctx.roundRect(cx + cw - cw3 - 10, cy + 8, cw3, 21, 10); ctx.fill();
+      ctx.strokeStyle = '#7a5a10'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#241806'; ctx.textAlign = 'center';
+      ctx.fillText(t('current'), cx + cw - cw3 / 2 - 10, cy + 23);
+      ctx.textAlign = 'left';
     }
   });
   ctx.textAlign = 'center';
@@ -432,7 +544,7 @@ export function drawMenu(ctx, state) {
     ctx.fillStyle = MUTED; ctx.font = `12.3px ${SANS}`;
     ctx.fillText(fit(ctx, classBlurb(cls, base), rw - 96), rx + 80, cy + 15);
     ctx.fillStyle = '#8a5a1e'; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'right';
-    ctx.fillText(`HP ${base.hp} · MV ${base.move} · RNG ${base.range}`, rx + rw - 16, cy - 4);
+    ctx.fillText(`${t('statHp')} ${base.hp} · ${t('statMove')} ${base.move} · ${t('statRange')} ${base.range}`, rx + rw - 16, cy - 4);
     ctx.textAlign = 'left';
   });
 
@@ -454,19 +566,40 @@ export function drawMenu(ctx, state) {
 
   // Feature strip along the bottom.
   const feats = [
-    ['6', t('featMissions')], ['12', t('featAbilities')], ['8', t('featPests')],
-    ['3', t('featDiff')], ['▲9', t('featTerraces')], ['1', t('featBoss')],
+    ['6', t('featMissions'), '⚑'], ['12', t('featAbilities'), '✦'], ['8', t('featPests'), '♟'],
+    ['3', t('featDiff'), '≋'], ['▲9', t('featTerraces'), '▲'], ['1', t('featBoss'), '★'],
   ];
-  feats.forEach(([v, l], i) => {
+  feats.forEach(([v, l, icon], i) => {
     const fx = 64 + i * 196;
-    ctx.fillStyle = 'rgba(252,246,226,.94)';
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 9; ctx.shadowOffsetY = 3;
+    const fg = ctx.createLinearGradient(fx, 712, fx, 768);
+    fg.addColorStop(0, 'rgba(62,44,24,.96)'); fg.addColorStop(.5, 'rgba(84,60,32,.96)'); fg.addColorStop(1, 'rgba(52,38,20,.96)');
+    ctx.fillStyle = fg;
     ctx.beginPath(); ctx.roundRect(fx, 712, 182, 56, 9); ctx.fill();
-    ctx.strokeStyle = 'rgba(122,90,52,.7)'; ctx.lineWidth = 1.4; ctx.stroke();
-    ctx.fillStyle = '#8a5a1e'; ctx.font = `700 25px ${SERIF}`; ctx.textAlign = 'center';
-    ctx.fillText(v, fx + 91, 742);
-    ctx.fillStyle = MUTED; ctx.font = `700 10.5px ${SANS}`;
-    ctx.fillText(spaced(l), fx + 91, 760);
-    ctx.textAlign = 'left';
+    ctx.restore();
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(fx, 712, 182, 56, 9); ctx.stroke();
+    // Bamboo node ticks along the strip.
+    ctx.strokeStyle = 'rgba(255,220,150,.4)'; ctx.lineWidth = 2;
+    for (const nx of [fx + 46, fx + 136]) {
+      ctx.beginPath(); ctx.moveTo(nx, 714); ctx.lineTo(nx, 766); ctx.stroke();
+    }
+    // Icon medallion.
+    ctx.fillStyle = 'rgba(20,36,22,.92)';
+    ctx.beginPath(); ctx.arc(fx + 30, 740, 19, 0, 7); ctx.fill();
+    ctx.strokeStyle = GOLD_L; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = GOLD_L; ctx.font = `700 19px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(icon, fx + 30, 747);
+    ctx.fillStyle = '#fff3cf'; ctx.font = `700 25px ${SERIF}`; ctx.textAlign = 'left';
+    ctx.fillText(v, fx + 58, 744);
+    ctx.fillStyle = '#d9c9a0';
+    let labelSize = 10;
+    ctx.font = `700 ${labelSize}px ${SANS}`;
+    while (ctx.measureText(spaced(l)).width > 116 && labelSize > 7.5) {
+      labelSize -= .5; ctx.font = `700 ${labelSize}px ${SANS}`;
+    }
+    ctx.fillText(spaced(l), fx + 58, 761);
   });
   ctx.fillStyle = 'rgba(238,244,226,.85)'; ctx.font = `12.5px ${SANS}`;
   ctx.fillText(t('menuFoot'), 64, 702);
@@ -698,8 +831,8 @@ function drawHotbar(ctx, state) {
     ctx.strokeStyle = cd ? '#9a8a70' : '#8a5a1e'; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.fillStyle = '#8a2a1e'; ctx.font = `700 12px ${SANS}`;
     ctx.fillText(String(i + 1), sx + 8, y + 20);
-    ctx.fillStyle = INK; ctx.font = `700 12.5px ${SANS}`;
-    ctx.fillText(ab.name + (cd ? ` (${cd})` : ''), sx + 24, y + 20);
+    ctx.fillStyle = INK; ctx.font = `700 11.5px ${SANS}`;
+    ctx.fillText(abilityName(id, ab) + (cd ? ` (${cd})` : ''), sx + 24, y + 20);
     ctx.fillStyle = MUTED; ctx.font = `10px ${SANS}`;
     ctx.fillText(fit(ctx, abilityText(id, ab), 138), sx + 8, y + 33);
   });

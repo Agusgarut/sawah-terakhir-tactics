@@ -5,7 +5,7 @@
 import { newBattle, pushLog, checkEnd, living } from './state/battle-state.js';
 import { drawBoard, BOARD } from './render/board-and-units.js';
 import { drawHud, LANG_TOGGLE } from './render/hud-panels.js';
-import { t, setLang, toggleLang, getLang, unitName } from './depth/language-menu.js';
+import { t, setLang, toggleLang, getLang, unitName, abilityName } from './depth/language-menu.js';
 import { reachableTiles, attackTargets, manhattan } from './rules/move-and-range.js';
 import { resolveStrike } from './rules/forecast-and-flanking.js';
 import { planEnemy } from './ai/enemy-scoring.js';
@@ -46,7 +46,7 @@ function useAbility(unit, id) {
   const nearest = foes.slice().sort((a, b) => manhattan(unit, a) - manhattan(unit, b))[0];
   const target = state.forecastTarget?.hp > 0 ? state.forecastTarget : nearest;
   unit.cooldowns[id] = ab.cd;
-  log(t('uses',{name:unitName(unit),ab:ab.name}));
+  log(t('uses',{name:unitName(unit),ab:abilityName(id, ab)}));
   switch (id) {
     case 'panen': case 'sabitPutar': {
       let healed = 0;
@@ -268,3 +268,5 @@ if (shot === '1') {
 }
 draw();
 assetsReady.then(draw);
+// Animation loop: move-range/danger glow pulse and strike effects stay alive.
+(function loop() { draw(); requestAnimationFrame(loop); })();

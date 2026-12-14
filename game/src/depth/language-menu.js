@@ -29,7 +29,7 @@ const S = {
     missionN: 'Mission {id}', bossFinale: ' · Boss finale',
     farmersChip: 'FARMERS', pestsChip: 'PESTS', floodChip: 'FLOOD',
     play: '▶ PLAY', boss: '★ BOSS', current: 'CURRENT',
-    campaignFoot: 'Difficulty: Santai · Normal · Banjir!   —   press C or click outside a card to return',
+    campaignFoot: 'Difficulty: Relaxed · Normal · Flood!   —   press C or click outside a card to return',
     terraceTactics: 'TERRACE TACTICS',
     menuIntro: 'The flood climbs one terrace at a time. Hold the sluice gates, flank the pests, and save the last paddy.',
     btnCampaign: '▶  START CAMPAIGN', btnCampaignSub: '6 missions up the terraces',
@@ -69,7 +69,8 @@ const S = {
     movesTo: '{name} moves to terrace ▲{n}{sluice}.', holdsSluice: ' and holds the sluice',
     shotFlood: 'Flood level 1: lowest terrace under water.',
     shotGold: 'Gold tiles: move range. Red hatch: danger.',
-    shotIntent: 'Intent arrows show pest moves + damage.',
+    shotIntent: 'Intent arrows show pest moves + damage.', dmg: 'damage', vs: 'VS',
+    statHp: 'HP', statMove: 'MV', statRange: 'RNG',
     shotFlank: 'Flank set: forecast shows damage + counter.',
     goodLuck: '{name} — good luck, farmers.',
     hint: 'Enter start · click a farmer, then a gold tile to move · click a pest for forecast, again to strike · 1–2 abilities · E end turn · C campaign · L language · Esc menu',
@@ -97,14 +98,14 @@ const S = {
     campaignFoot: 'Kesulitan: Santai · Normal · Banjir!   —   tekan C atau klik di luar kartu buat kembali',
     terraceTactics: 'TAKTIK SAWAH TERASERING',
     menuIntro: 'Banjir naik satu terasering tiap ronde. Pegang pintu air, kepung hama dari samping, selamatkan sawah terakhir.',
-    btnCampaign: '▶  MULAI CAMPAIGN', btnCampaignSub: '6 misi naik terasering',
+    btnCampaign: '▶  MULAI KAMPANYE', btnCampaignSub: '6 misi naik terasering',
     btnMission1: '⚔  MISI 1 · PETAK PERTAMA', btnMission1Sub: 'Usir gerombolan wereng pertama',
     btnPick: '☰  PILIH MISI', btnPickSub: 'Peta kampanye · final bos',
     btnHow: '?  CARA BERMAIN', btnHowSub: 'Gerak, ramalan, kepung, jam banjir',
-    rosterTitle: 'Enam petani', pestTitle: 'Delapan jenis hama',
+    rosterTitle: 'Enam kelas petani', pestTitle: 'Delapan jenis hama',
     featMissions: 'MISI', featAbilities: 'KEMAMPUAN', featPests: 'JENIS HAMA',
     featDiff: 'KESULITAN', featTerraces: 'TERASERING', featBoss: 'BOS · BANDAR GABAH',
-    menuFoot: 'Keyboard + mouse · full offline · Enter buat mulai · L bahasa',
+    menuFoot: 'Keyboard + mouse · sepenuhnya offline · Enter buat mulai · L bahasa',
     language: 'LANGUAGE', bahasa: 'BAHASA',
     win: 'PANEN RAYA!', drowned: 'DESA TENGGELAM', pestsWin: 'HAMA MENANG',
     winSub: 'Sawah selamat dalam {round} ronde. Tekan C buat misi berikutnya.',
@@ -134,8 +135,9 @@ const S = {
     movesTo: '{name} pindah ke teras ▲{n}{sluice}.', holdsSluice: ' dan memegang pintu air',
     shotFlood: 'Banjir level 1: petak terendah di bawah air.',
     shotGold: 'Petak emas: jarak gerak. Arsir merah: bahaya.',
-    shotIntent: 'Panah niat menunjukkan gerak + damage hama.',
-    shotFlank: 'Kepungan siap: ramalan menunjukkan damage + balasan.',
+    shotIntent: 'Panah niat menunjukkan gerak + kerusakan hama.', dmg: 'kerusakan', vs: 'LAWAN',
+    statHp: 'HP', statMove: 'GERAK', statRange: 'JARAK',
+    shotFlank: 'Kepungan siap: ramalan menunjukkan kerusakan + balasan.',
     goodLuck: '{name} — semangat, para petani.',
     hint: 'Enter mulai · klik petani, lalu petak emas buat gerak · klik hama buat ramalan, klik lagi buat menyerang · 1–2 kemampuan · E akhiri giliran · C kampanye · L bahasa · Esc menu',
   },
@@ -150,8 +152,8 @@ export function t(key, vars = {}) {
 // Localized names / blurbs keyed by class, pest kind and mission id.
 const CLASS_ID = {
   arit: ['Pendekar Arit', 'Petarung arit. Kepung dapat +4, panen hama kebanjiran.'],
-  tombak: ['Penombak Bambu', 'Tombak bambu. Menyerang melewati satu petak, memaku sasaran.'],
-  ketapel: ['Penembak Ketapel', 'Ketapel. Jarak jauh, +2 damage dari teras tinggi.'],
+  tombak: ['Penombak Bambu', 'Tombak bambu. Menyerang melewati petak, memaku sasaran.'],
+  ketapel: ['Penembak Ketapel', 'Ketapel. Jarak jauh, +2 kerusakan dari teras tinggi.'],
   dukun: ['Dukun Air', 'Dukun air. Menaikkan atau menyurutkan satu baris teras.'],
   bajak: ['Ksatria Bajak', 'Dinding berbaju bajak. Mendorong hama ke bawah.'],
   layang: ['Pengintai Layang', 'Pengintai layangan. Menandai sasaran, naik arus banjir.'],
@@ -162,38 +164,61 @@ const PEST_EN = {
 };
 const ABILITY_ID = {
   panen: 'Serang semua hama bersebelahan; sembuh 2 tiap bunuh.',
-  sabitPutar: 'Putar: 5 damage ke semua hama bersebelahan.',
+  sabitPutar: 'Putar: 5 kerusakan ke semua hama bersebelahan.',
   tusukPin: 'Paku hama: nggak bisa gerak ronde depan.',
   lompatSawah: 'Lompat 3 petak, serang pas mendarat.',
-  batuApi: 'Batu api: 6 damage + bakar 2/ronde.',
+  batuApi: 'Batu api: 6 kerusakan + bakar 2/ronde.',
   hujanBatu: 'Hujan batu area 3x3 sebesar 4.',
   naikAir: 'Banjiri baris terpilih satu level sekarang.',
   surut: 'Surutkan barismu, sembuhkan sekutu di sana 4.',
   dorongBajak: 'Dorong hama 2 petak ke bawah ke air.',
   tembokTanah: '+4 tahan buat sekutu bersebelahan 2 ronde.',
-  tandaLayang: 'Tandai hama: sekutu +3 damage ke dia.',
+  tandaLayang: 'Tandai hama: sekutu +3 kerusakan ke dia.',
   arusBalik: 'Tukar tempat dengan sekutu, dua-duanya bisa gerak.',
 };
 const MISSION_ID = {
-  1: ['Petak Pertama', 'Petak Pertama', 'Usir semua hama sebelum air mengambil baris rendah.'],
-  2: ['Pematang Retak', 'Pematang Retak', 'Pegang pintu air: akhiri giliran di pintu buat memperlambat banjir.'],
-  3: ['Musim Keong', 'Musim Keong', 'Keong mas makan bibit. Kepung cangkangnya atau tenggelamkan.'],
-  4: ['Babi Turun Gunung', 'Babi Turun Gunung', 'Babi menyerbu ke bawah. Dorong mereka ke air dalam.'],
-  5: ['Gagak di Lumbung', 'Gagak di Lumbung', 'Lindungi panen: nggak ada petani boleh tumbang.'],
-  6: ['Bandar Gabah', 'Bandar Gabah', 'Jebol bendungan: kalahkan Bandar Gabah sebelum desa tenggelam.'],
+  1: ['Petak Pertama', 'Gerombolan pertama', 'Usir semua hama sebelum air mengambil baris rendah.'],
+  2: ['Pematang Retak', 'Pegang pintu air', 'Pegang pintu air: akhiri giliran di pintu buat memperlambat banjir.'],
+  3: ['Musim Keong', 'Keong mas menyerbu', 'Keong mas makan bibit. Kepung cangkangnya atau tenggelamkan.'],
+  4: ['Babi Turun Gunung', 'Serbuan dari gunung', 'Babi menyerbu ke bawah. Dorong mereka ke air dalam.'],
+  5: ['Gagak di Lumbung', 'Lindungi panen', 'Lindungi panen: nggak ada petani boleh tumbang.'],
+  6: ['Bandar Gabah', 'Penimbun gabah', 'Jebol bendungan: kalahkan Bandar Gabah sebelum desa tenggelam.'],
 };
 
-export const className = (cls, base) => lang === 'id' ? (CLASS_ID[cls]?.[0] ?? base.name) : base.name;
+const CLASS_EN = {
+  arit: 'Sickle Duelist', tombak: 'Bamboo Lancer', ketapel: 'Slingshot Slinger',
+  dukun: 'Water Shaman', bajak: 'Plough Knight', layang: 'Kite Scout',
+};
+const ABILITY_EN = {
+  panen: 'Harvest Festival', sabitPutar: 'Spinning Sickle', tusukPin: 'Pinning Thrust',
+  lompatSawah: 'Paddy Vault', batuApi: 'Fire Stone', hujanBatu: 'Stone Rain',
+  naikAir: 'Raise the Water', surut: 'Drain', dorongBajak: 'Plough Shove',
+  tembokTanah: 'Earthen Wall', tandaLayang: 'Kite Mark', arusBalik: 'Reverse Current',
+};
+const MISSION_EN = {
+  1: ['First Paddy', 'The first swarm'],
+  2: ['Cracked Bunds', 'Hold the sluice gates'],
+  3: ['Snail Season', 'Golden snails invade'],
+  4: ['Boars Come Down', 'The downhill charge'],
+  5: ['Crows at the Barn', 'Guard the harvest'],
+  6: ['Bandar Gabah', 'The grain hoarder'],
+};
+const DIFF = {
+  santai: ['Relaxed', 'Santai'], normal: ['Normal', 'Normal'], banjir: ['Flood!', 'Banjir!'],
+};
+export const diffName = key => (DIFF[key] ?? [key, key])[lang === 'id' ? 1 : 0];
+export const abilityName = (id, ab) => lang === 'en' ? (ABILITY_EN[id] ?? ab.name) : ab.name;
+export const className = (cls, base) => lang === 'id' ? (CLASS_ID[cls]?.[0] ?? base.name) : (CLASS_EN[cls] ?? base.name);
 export const classBlurb = (cls, base) => lang === 'id' ? (CLASS_ID[cls]?.[1] ?? base.blurb) : base.blurb;
 export const pestName = (kind, base) => lang === 'id' ? base.name : (PEST_EN[kind] ?? base.name);
 export const abilityText = (id, ab) => lang === 'id' ? (ABILITY_ID[id] ?? ab.text) : ab.text;
-export const missionName = m => lang === 'id' ? MISSION_ID[m.id][0] : m.name;
-export const missionSub = m => lang === 'id' ? MISSION_ID[m.id][1] : m.sub;
+export const missionName = m => lang === 'id' ? MISSION_ID[m.id][0] : MISSION_EN[m.id][0];
+export const missionSub = m => lang === 'id' ? MISSION_ID[m.id][1] : MISSION_EN[m.id][1];
 export const missionObjective = m => lang === 'id' ? MISSION_ID[m.id][2] : m.objective;
 
 // Display name for a live unit (farmers by class, pests by kind).
 export function unitName(u) {
   if (!u) return '';
-  if (u.side === 'player') return CLASS_ID[u.cls] && lang === 'id' ? CLASS_ID[u.cls][0] : u.name;
+  if (u.side === 'player') return lang === 'id' ? (CLASS_ID[u.cls]?.[0] ?? u.name) : (CLASS_EN[u.cls] ?? u.name);
   return lang === 'en' ? (PEST_EN[u.cls] ?? u.name) : u.name;
 }
