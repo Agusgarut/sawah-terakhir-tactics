@@ -192,8 +192,17 @@ function drawTile(ctx, state, x, y, danger, reach) {
   const shelf = Math.min(8, Math.max(0, 8 - tile.height));
   const g = ctx.createLinearGradient(px, py, px, py + 72);
   g.addColorStop(0, SHELF_TOP[shelf]); g.addColorStop(1, SHELF_BOT[shelf]);
-  // Higher shelves sit drier and more opaque; low shelves go glassy.
-  ctx.save(); ctx.globalAlpha = .30 + tile.height * .045; ctx.fillStyle = g; ctx.fillRect(px, py, 72, 72); ctx.restore();
+  // Terrace story in the shading: high shelves dry, bright and opaque;
+  // low shelves wet, dark and glassy. The step must read row by row.
+  ctx.save(); ctx.globalAlpha = .52 + tile.height * .045; ctx.fillStyle = g; ctx.fillRect(px, py, 72, 72); ctx.restore();
+  const dryFrac = tile.height / 8;
+  if (dryFrac > .45) { // sun-baked warmth up high
+    ctx.fillStyle = `rgba(255,226,140,${(dryFrac - .45) * .30})`;
+    ctx.fillRect(px, py, 72, 72);
+  } else { // soaked blue-green gloom down low
+    ctx.fillStyle = `rgba(8,44,54,${(.45 - dryFrac) * .62})`;
+    ctx.fillRect(px, py, 72, 72);
+  }
   // Terrace drop shadow: the shelf above shades this row's top edge,
   // deeper on the high rows so ▲1..▲9 reads without the numbers.
   const shadeH = 5 + tile.height * 1.5;
@@ -203,7 +212,7 @@ function drawTile(ctx, state, x, y, danger, reach) {
   ctx.fillStyle = sg; ctx.fillRect(px, py, 72, shadeH + 8);
   ctx.fillStyle = 'rgba(255,240,190,.28)'; ctx.fillRect(px, py + shadeH, 72, 1.6);
   const tint = hash(x, y, 5);
-  ctx.fillStyle = tint > .5 ? `rgba(255,246,180,${(tint - .5) * .16})` : `rgba(20,50,20,${(.5 - tint) * .18})`;
+  ctx.fillStyle = tint > .5 ? `rgba(255,246,180,${(tint - .5) * .30})` : `rgba(16,44,18,${(.5 - tint) * .34})`;
   ctx.fillRect(px, py, 72, 72);
   const sheen = ctx.createLinearGradient(px, py, px + 72, py + 72);
   sheen.addColorStop(0, 'rgba(190,230,255,.20)');
@@ -211,7 +220,7 @@ function drawTile(ctx, state, x, y, danger, reach) {
   sheen.addColorStop(1, 'rgba(120,190,230,.14)');
   ctx.fillStyle = sheen; ctx.fillRect(px + 3, py + 3, 66, 58);
 
-  drawTileDetail(ctx, x, y, px, py, tile);
+  drawTileDetail(ctx, x, y, px, py, tile, state);
   drawRice(ctx, x, y, px, py);
   if (tile.kind === 'mud') drawMud(ctx, x, y, px, py);
   if (tile.kind === 'bund') drawBund(ctx, x, y, px, py);
@@ -320,45 +329,119 @@ function drawTile(ctx, state, x, y, danger, reach) {
 }
 
 // Per-tile micro detail, seeded by position so no two paddies repeat:
-// shallow mirror puddles, dry cracks on high shelves, seedling rows.
-function drawTileDetail(ctx, x, y, px, py, tile) {
+// pebbles, branching dry cracks up high, straw, algae down low, mirror
+// puddles, seedling rows — and spray where the flood laps the bund.
+function drawTileDetail(ctx, x, y, px, py, tile, state) {
   const r = hash(x, y, 200);
-  if (r > .55) { // mirror puddle catching the sky
-    const cx = px + 16 + hash(x, y, 201) * 40, cy = py + 16 + hash(x, y, 202) * 36;
-    const pg = ctx.createRadialGradient(cx, cy, 2, cx, cy, 20);
-    pg.addColorStop(0, 'rgba(214,240,255,.55)');
-    pg.addColorStop(.7, 'rgba(150,205,240,.28)');
+  const dry = tile.height >= 5, wet = tile.height <= 2;
+  if (r > .5) { // mirror puddle catching the sky
+    const cx = px + 16 + hash(x, y, 201) * 40, cy = py + 16 + hash(x, y, 202) * 34;
+    const pg = ctx.createRadialGradient(cx, cy, 2, cx, cy, 21);
+    pg.addColorStop(0, wet ? 'rgba(200,238,255,.66)' : 'rgba(214,240,255,.5)');
+    pg.addColorStop(.7, 'rgba(150,205,240,.30)');
     pg.addColorStop(1, 'rgba(150,205,240,0)');
     ctx.fillStyle = pg;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 19, 8.5, hash(x, y, 203) * .8 - .4, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,250,230,.65)'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(cx - 3, cy - 1.5, 9, 3.4, -.15, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 20, 9, hash(x, y, 203) * .8 - .4, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,250,230,.7)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(cx - 3, cy - 1.5, 9.5, 3.6, -.15, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke();
   }
-  if (tile.height >= 6 && r < .5) { // cracked dry earth up high
-    ctx.strokeStyle = 'rgba(84,60,34,.75)'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-    let cx = px + 10 + hash(x, y, 204) * 20, cy = py + 14 + hash(x, y, 205) * 16;
-    ctx.beginPath(); ctx.moveTo(cx, cy);
-    for (let i = 0; i < 4; i++) {
-      cx += 7 + hash(x, y, 206 + i) * 9;
-      cy += (hash(x, y, 210 + i) - .35) * 13;
-      ctx.lineTo(cx, cy);
+  if (dry && r < .68) { // branching cracked earth on the dry shelves
+    ctx.lineCap = 'round';
+    for (let c = 0; c < 2; c++) {
+      if (c && hash(x, y, 230) < .45) break;
+      ctx.strokeStyle = c ? 'rgba(84,60,34,.55)' : 'rgba(74,50,26,.85)';
+      ctx.lineWidth = c ? 1.2 : 1.9;
+      let cx = px + 8 + hash(x, y, 204 + c * 9) * 22, cy = py + 12 + hash(x, y, 205 + c * 9) * 30;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      const pts = [[cx, cy]];
+      for (let i = 0; i < 4; i++) {
+        cx += 6 + hash(x, y, 206 + c * 9 + i) * 10;
+        cy += (hash(x, y, 210 + c * 9 + i) - .38) * 14;
+        ctx.lineTo(cx, cy); pts.push([cx, cy]);
+      }
+      ctx.stroke();
+      // Hairline branches off the main crack.
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const [bx, by] = pts[i], dir = hash(x, y, 240 + c * 4 + i) > .5 ? 1 : -1;
+        ctx.beginPath(); ctx.moveTo(bx, by);
+        ctx.lineTo(bx + dir * (4 + hash(x, y, 250 + i) * 6), by + 6 + hash(x, y, 255 + i) * 6);
+        ctx.stroke();
+      }
     }
-    ctx.stroke();
-    ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.moveTo(cx - 16, cy - 2); ctx.lineTo(cx - 10, cy + 9); ctx.stroke();
     ctx.lineCap = 'butt';
   }
-  if (r > .3 && r <= .55) { // seedling dot rows
-    ctx.fillStyle = 'rgba(140,220,110,.8)';
+  if (r > .24 && r <= .5) { // seedling dot rows
+    ctx.fillStyle = wet ? 'rgba(120,225,150,.6)' : 'rgba(140,220,110,.55)';
     for (let row = 0; row < 3; row++) for (let i = 0; i < 5; i++) {
-      const cx = px + 10 + i * 13 + (row % 2) * 5, cy = py + 15 + row * 17;
-      ctx.beginPath(); ctx.ellipse(cx, cy, 2.1, 3.6, (hash(x, y, 220 + row * 5 + i) - .5) * .7, 0, 7); ctx.fill();
+      if (hash(x, y, 235 + row * 5 + i) < .18) continue;
+      const cx = px + 10 + i * 13 + (row % 2) * 5 + (hash(x, y, 220 + row * 5 + i) - .5) * 6;
+      const cy = py + 15 + row * 17 + (hash(x, y, 228 + row * 5 + i) - .5) * 6;
+      ctx.beginPath(); ctx.ellipse(cx, cy, 1.9, 3.3, (hash(x, y, 220 + row * 5 + i) - .5) * .7, 0, 7); ctx.fill();
+    }
+  }
+  // Pebbles scattered on the bund-side earth — count and size seeded.
+  const pebbles = Math.floor(hash(x, y, 260) * 7);
+  for (let i = 0; i < pebbles; i++) {
+    const cx = px + 6 + hash(x, y, 261 + i) * 60, cy = py + 8 + hash(x, y, 270 + i) * 48;
+    const pr = 1.6 + hash(x, y, 280 + i) * 2.6;
+    ctx.fillStyle = 'rgba(30,40,24,.4)';
+    ctx.beginPath(); ctx.ellipse(cx + .8, cy + 1.1, pr, pr * .62, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = ['#b8ac96', '#9a8f78', '#c9bda2', '#8a7f6a'][i % 4];
+    ctx.beginPath(); ctx.ellipse(cx, cy, pr, pr * .66, hash(x, y, 285 + i) * 2, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,250,235,.75)';
+    ctx.beginPath(); ctx.ellipse(cx - pr * .3, cy - pr * .3, pr * .42, pr * .26, -.5, 0, 7); ctx.fill();
+  }
+  if (dry && hash(x, y, 290) > .62) { // dry straw patch, sun-bleached
+    ctx.strokeStyle = 'rgba(232,196,92,.8)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    const sx = px + 12 + hash(x, y, 291) * 34, sy = py + 34 + hash(x, y, 292) * 18;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath(); ctx.moveTo(sx + i * 3.4, sy);
+      ctx.quadraticCurveTo(sx + i * 3.4 + 3, sy - 5, sx + i * 3.4 + 7, sy - 3 - hash(x, y, 293 + i) * 5);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+  if (wet && hash(x, y, 296) > .4) { // algae flecks in the wet rows
+    ctx.fillStyle = 'rgba(90,200,140,.5)';
+    for (let i = 0; i < 7; i++) {
+      const cx = px + 8 + hash(x, y, 297 + i) * 56, cy = py + 10 + hash(x, y, 305 + i) * 44;
+      ctx.beginPath(); ctx.ellipse(cx, cy, 2.6 + hash(x, y, 312 + i) * 2.4, 1.5, 0, 0, 7); ctx.fill();
+    }
+  }
+  if (hash(x, y, 318) > .8) { // one fallen leaf, storybook litter
+    const cx = px + 12 + hash(x, y, 319) * 48, cy = py + 14 + hash(x, y, 320) * 40;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(hash(x, y, 321) * 3);
+    ctx.fillStyle = hash(x, y, 322) > .5 ? 'rgba(214,130,52,.9)' : 'rgba(190,90,44,.9)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 5.4, 2.8, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(110,60,24,.85)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-5.4, 0); ctx.lineTo(5.4, 0); ctx.stroke();
+    ctx.restore();
+  }
+  // Flood boundary: spray and foam where water laps this row's bund.
+  const depth = waterDepth(tile, state.floodLevel);
+  if (state.floodLevel > 0 && depth === 0 && tile.height === state.floodLevel) {
+    ctx.strokeStyle = 'rgba(215,242,255,.9)'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const sx = px + 9 + hash(x, y, 330 + i) * 54;
+      ctx.beginPath();
+      ctx.moveTo(sx, py + 59);
+      ctx.quadraticCurveTo(sx + 3, py + 44 - hash(x, y, 335 + i) * 7, sx + 7, py + 57);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(225,246,255,.95)';
+      ctx.beginPath(); ctx.arc(sx + 3.4, py + 42 - hash(x, y, 335 + i) * 7, 1.9, 0, 7); ctx.fill();
+    }
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = 'rgba(240,250,255,.85)';
+    for (let i = 0; i < 6; i++) {
+      const fx = px + 5 + hash(x, y, 340 + i) * 62;
+      ctx.beginPath(); ctx.ellipse(fx, py + 57.5, 2.8, 1.5, 0, 0, 7); ctx.fill();
     }
   }
 }
 
 function drawRice(ctx, x, y, px, py) {
-  ctx.save(); ctx.globalAlpha = .5;
+  ctx.save(); ctx.globalAlpha = .36 + hash(x, y, 299) * .34;
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 4; i++) {
       if (hash(x, y, 300 + row * 4 + i) < .22) continue;
