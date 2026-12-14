@@ -135,6 +135,10 @@ function tileFromEvent(ev) {
     y: Math.floor((py - BOARD.y) / BOARD.tile) };
 }
 
+canvas.addEventListener('mousemove', ev => {
+  const { x, y } = tileFromEvent(ev);
+  state.hoverUnit = state.units.find(u => u.hp > 0 && u.side === 'enemy' && u.x === x && u.y === y) || null;
+});
 canvas.addEventListener('click', ev => {
   const { px, py, x, y } = tileFromEvent(ev);
   if (state.menu) {

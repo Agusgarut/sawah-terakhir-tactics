@@ -25,8 +25,17 @@ function hash(x, y, n) {
 
 const SHELF_TOP = ['#a8c95e', '#9dc356', '#93bc50', '#88b34b', '#7da946', '#72a040', '#679638', '#5c8c31', '#527f2b'];
 const SHELF_BOT = ['#7fae4e', '#76a548', '#6d9c42', '#64923c', '#5b8836', '#527e30', '#49742a', '#406a24', '#375f1f'];
-export const SANS = '"Liberation Sans", "DejaVu Sans", Arial, sans-serif';
-export const SERIF = 'Georgia, "Liberation Serif", "DejaVu Serif", serif';
+// Agus type spec, mirrored for canvas (offline local fallbacks only):
+// .font-display Cinzel/Playfair/Georgia 700 ls .02em shadow 0 2px 6px
+// rgba(18,22,12,.55) · .font-panel-title Jakarta/Inter uppercase ls .1em
+// · .font-num Jakarta/Inter tabular-nums 700.
+export const SANS = '"Plus Jakarta Sans", "Inter", system-ui, "Liberation Sans", "DejaVu Sans", Arial, sans-serif';
+export const SERIF = '"Cinzel", "Playfair Display", Georgia, "Liberation Serif", "DejaVu Serif", serif';
+export function displayShadow(ctx, on = true) {
+  ctx.shadowColor = on ? 'rgba(18,22,12,0.55)' : 'transparent';
+  ctx.shadowBlur = on ? 6 : 0; ctx.shadowOffsetY = on ? 2 : 0; ctx.shadowOffsetX = 0;
+}
+export function tabular(ctx) { try { ctx.fontVariantNumeric = 'tabular-nums'; } catch {} }
 
 export function drawBoard(ctx, state) {
   drawBackdrop(ctx);
@@ -85,7 +94,7 @@ export function drawBoard(ctx, state) {
       }
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.font = `700 36px ${SERIF}`; ctx.textAlign = 'center';
+      ctx.font = `700 36px ${SERIF}`; ctx.textAlign = 'center'; tabular(ctx);
       ctx.strokeStyle = 'rgba(40,16,8,.92)'; ctx.lineWidth = 5;
       ctx.strokeText('−' + f.dmg, 0, 13);
       ctx.fillStyle = '#fff3d0'; ctx.fillText('−' + f.dmg, 0, 13);
@@ -95,20 +104,22 @@ export function drawBoard(ctx, state) {
       ctx.strokeStyle = 'rgba(40,16,8,.92)'; ctx.lineWidth = 4;
       ctx.strokeText(hitLabel, c.px + 40, c.py - 34);
       ctx.fillStyle = '#fff3d0'; ctx.fillText(hitLabel, c.px + 40, c.py - 34);
-      // Flank / height advantage chips under the target.
+      // Flank / height chips in a row below the HP bar, clear of the
+      // sprite itself.
       const chips = [];
       if (f.flank) chips.push(['⚔ ' + t('flank'), '#2e6e34']);
       if (f.heightDiff > 0) chips.push([`▲ +${f.heightDiff}`, '#1e6a9e']);
       if (f.heightDiff < 0) chips.push([`▼ ${f.heightDiff}`, '#b03024']);
       if (f.cover) chips.push(['🛡 −' + f.cover, '#6a5138']);
-      ctx.font = `700 11.5px ${SANS}`;
+      ctx.font = `700 11.5px ${SANS}`; tabular(ctx);
       let chipX = c.px - chips.reduce((w2, [label]) => w2 + ctx.measureText(label).width + 22, 0) / 2;
       for (const [label, color] of chips) {
         const cw = ctx.measureText(label).width + 16;
         ctx.fillStyle = color;
-        ctx.beginPath(); ctx.roundRect(chipX, c.py + 40, cw, 19, 9); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(chipX, c.py + 46, cw, 19, 9); ctx.fill();
         ctx.strokeStyle = 'rgba(255,243,208,.9)'; ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.fillStyle = '#fff6da'; ctx.fillText(label, chipX + cw / 2, c.py + 53.5);
+        ctx.fillStyle = '#fff6da'; ctx.textAlign = 'center';
+        ctx.fillText(label, chipX + cw / 2, c.py + 59.5);
         chipX += cw + 6;
       }
       ctx.textAlign = 'left';
@@ -184,7 +195,7 @@ function drawTile(ctx, state, x, y, danger, reach) {
   // deeper on the high rows so ▲1..▲9 reads without the numbers.
   const shadeH = 5 + tile.height * 1.5;
   const sg = ctx.createLinearGradient(px, py, px, py + shadeH + 8);
-  sg.addColorStop(0, `rgba(16,34,16,${.34 + tile.height * .03})`);
+  sg.addColorStop(0, `rgba(10,24,10,${.5 + tile.height * .035})`);
   sg.addColorStop(1, 'rgba(16,34,16,0)');
   ctx.fillStyle = sg; ctx.fillRect(px, py, 72, shadeH + 8);
   ctx.fillStyle = 'rgba(255,240,190,.28)'; ctx.fillRect(px, py + shadeH, 72, 1.6);
@@ -290,8 +301,13 @@ function drawTile(ctx, state, x, y, danger, reach) {
     }
   }
 
-  ctx.strokeStyle = 'rgba(18,38,20,.4)'; ctx.lineWidth = 1;
-  ctx.strokeRect(px + .5, py + .5, 72, 72);
+  // Verticals stay faint; the horizontal terrace edge carries the 3D
+  // step: thick dark bund border, warm highlight above it, cliff
+  // shadow cast onto the shelf below.
+  ctx.strokeStyle = 'rgba(18,38,20,.16)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(px + .5, py); ctx.lineTo(px + .5, py + 72); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,238,180,.5)'; ctx.fillRect(px, py + 66.5, 72, 2);
+  ctx.fillStyle = 'rgba(28,20,10,.92)'; ctx.fillRect(px, py + 69.5, 72, 2.5);
 }
 
 // Per-tile micro detail, seeded by position so no two paddies repeat:
@@ -484,23 +500,46 @@ function drawIntents(ctx, state) {
       ctx.strokeStyle = 'rgba(255,84,66,.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(b.px, b.py + 4, 15, 0, 7); ctx.stroke();
     }
-    // Cream intent label: name + distance + what it is about to do.
+    // Compact intent pill: target icon + distance + damage only, so
+    // banners never collide or cover heads. Full text on hover/select.
     if (plan.target) {
-      const dist = Math.abs(enemy.x - (plan.target?.x ?? enemy.x)) + Math.abs(enemy.y - (plan.target?.y ?? enemy.y));
-      const label = `${unitName(enemy).toUpperCase()} · ${t('tiles',{n:dist})}`;
-      const sub = plan.target ? t('intentAtk',{name:unitName(plan.target)}) : t('approaching');
-      ctx.font = `700 11px ${SANS}`;
-      const lw = Math.max(ctx.measureText(label).width, ctx.measureText(sub).width) + 16;
-      const lx = Math.min(900 - lw, Math.max(40, a.px - lw / 2 + ((intentIdx % 3) - 1) * 26)), ly = enemy.y === 0 ? 100 + (intentIdx % 2) * 36 : Math.max(98, a.py - 104 - (intentIdx % 3) * 38);
-      ctx.fillStyle = 'rgba(250,243,220,.96)';
-      ctx.beginPath(); ctx.roundRect(lx, ly, lw, 32, 4); ctx.fill();
-      ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.4; ctx.stroke();
-      ctx.fillStyle = '#8a2a1e'; ctx.fillRect(lx, ly, 4, 32);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#33241a'; ctx.fillText(label, lx + lw / 2 + 2, ly + 14);
-      ctx.font = `italic 10.5px ${SERIF}`; ctx.fillStyle = '#6a4a30';
-      ctx.fillText(sub, lx + lw / 2 + 2, ly + 27);
-      ctx.textAlign = 'left';
+      const dist = Math.abs(enemy.x - plan.target.x) + Math.abs(enemy.y - plan.target.y);
+      const dmg0 = Math.max(1, enemy.atk - plan.target.def);
+      const full = state.hoverUnit === enemy;
+      tabular(ctx);
+      if (full) {
+        const label = `${unitName(enemy).toUpperCase()} · ${t('tiles',{n:dist})}`;
+        const sub = t('intentAtk',{name:unitName(plan.target)});
+        ctx.font = `700 11px ${SANS}`;
+        const lw = Math.max(ctx.measureText(label).width, ctx.measureText(sub).width) + 16;
+        const lx = Math.min(900 - lw, Math.max(40, a.px - lw / 2));
+        const ly = Math.max(98, a.py - 118);
+        ctx.fillStyle = 'rgba(250,243,220,.97)';
+        ctx.beginPath(); ctx.roundRect(lx, ly, lw, 32, 4); ctx.fill();
+        ctx.strokeStyle = '#7a5a34'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = '#8a2a1e'; ctx.fillRect(lx, ly, 4, 32);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#33241a'; ctx.fillText(label, lx + lw / 2 + 2, ly + 14);
+        ctx.font = `italic 10.5px ${SERIF}`; ctx.fillStyle = '#6a4a30';
+        ctx.fillText(sub, lx + lw / 2 + 2, ly + 27);
+        ctx.textAlign = 'left';
+      } else {
+        const label = `◎${dist} · −${dmg0}`;
+        ctx.font = `700 11.5px ${SANS}`;
+        const lw = ctx.measureText(label).width + 14;
+        // Stagger pills within a row so neighbours never overlap.
+        const lx = Math.min(900 - lw, Math.max(40, a.px - lw / 2 + ((intentIdx % 2) ? 10 : -10)));
+        const ly = Math.max(98, a.py - 92 - (intentIdx % 2) * 22);
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+        ctx.fillStyle = 'rgba(250,243,220,.94)';
+        ctx.beginPath(); ctx.roundRect(lx, ly, lw, 19, 9); ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = '#8a2a1e'; ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.fillStyle = '#8a2a1e'; ctx.textAlign = 'center';
+        ctx.fillText(label, lx + lw / 2, ly + 13.5);
+        ctx.textAlign = 'left';
+      }
     }
     if (plan.target) {
       const t = tileCenter(plan.target.x, plan.target.y);

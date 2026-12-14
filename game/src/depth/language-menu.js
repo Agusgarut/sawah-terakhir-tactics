@@ -21,7 +21,7 @@ const S = {
     howto: 'Click a farmer. Gold tiles are move range, red hatch is the pest danger zone. Click a pest to preview the forecast, click again to strike. The flood clock never waits.',
     fieldLog: 'Field log', forecast: 'Combat forecast',
     endTurn: 'END TURN  (E)', pestsMoving: 'PESTS ARE MOVING…',
-    keys: 'C campaign · D danger · I intent · R restart · L language · Tab next',
+    keys: 'C campaign · D danger · I intent · R restart · L lang · Tab next',
     lethal: 'LETHAL!', counter: 'Counter {n} back', noCounter: 'No counter',
     clean: 'Clean ground', strikeAgain: 'click again to strike',
     campaignTitle: 'CAMPAIGN — UP THE TERRACES',
@@ -152,7 +152,7 @@ export function t(key, vars = {}) {
 // Localized names / blurbs keyed by class, pest kind and mission id.
 const CLASS_ID = {
   arit: ['Pendekar Arit', 'Petarung arit. Kepung dapat +4, panen hama kebanjiran.'],
-  tombak: ['Penombak Bambu', 'Tombak bambu. Menyerang melewati petak, memaku sasaran.'],
+  tombak: ['Penombak Bambu', 'Tombak bambu. Serang lewati petak, paku sasaran.'],
   ketapel: ['Penembak Ketapel', 'Ketapel. Jarak jauh, +2 kerusakan dari teras tinggi.'],
   dukun: ['Dukun Air', 'Dukun air. Menaikkan atau menyurutkan satu baris teras.'],
   bajak: ['Ksatria Bajak', 'Dinding berbaju bajak. Mendorong hama ke bawah.'],
